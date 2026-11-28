@@ -77,10 +77,9 @@ jobs:
           emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
           script: |
             ./gradlew :app:connectedDebugAndroidTest --stacktrace
-            adb root || true
-            adb wait-for-device
             mkdir -p reflow-output
-            adb pull /sdcard/Android/data/com.yajana.odu/files reflow-output || true
+            adb exec-out run-as com.yajana.odu cat files/reflow-no-spaces.png > reflow-output/reflow-no-spaces.png
+            test -s reflow-output/reflow-no-spaces.png
 
       - uses: actions/upload-artifact@v7
         if: always()

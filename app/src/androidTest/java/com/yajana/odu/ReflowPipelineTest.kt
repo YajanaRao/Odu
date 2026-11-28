@@ -167,9 +167,7 @@ class ReflowPipelineTest {
         return words / blocks
     }
 
-    private fun outputDir(): File {
-        return (app().getExternalFilesDir(null) ?: app().cacheDir).apply { mkdirs() }
-    }
+    private fun outputDir(): File = app().filesDir.apply { mkdirs() }
 
     private fun test() = InstrumentationRegistry.getInstrumentation().context
 
