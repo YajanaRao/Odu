@@ -1,13 +1,16 @@
 package com.yajana.odu.ui.reader
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -20,8 +23,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -31,7 +36,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.yajana.odu.data.LineSpacing
+import com.yajana.odu.data.PageMargin
 import com.yajana.odu.pdf.PageImages
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -47,10 +53,13 @@ fun ReflowPane(
     onVisibleIndex: (Int) -> Unit,
     pictures: Map<String, Bitmap> = emptyMap(),
     pageImages: PageImages? = null,
-    jumpToPage: Int = -1,
+    jump: PageJump? = null,
+    onJumpConsumed: (Long) -> Unit = {},
     onOpenImage: (String) -> Unit = {},
     onOpenUri: (String) -> Unit = {},
     onOpenPage: (Int) -> Unit = {},
+    margin: PageMargin = PageMargin.Medium,
+    spacing: LineSpacing = LineSpacing.Medium,
     modifier: Modifier = Modifier,
 ) {
     val start = initialIndex.coerceIn(0, (blocks.size - 1).coerceAtLeast(0))
@@ -61,29 +70,45 @@ fun ReflowPane(
             .drop(1)
             .collect(onVisibleIndex)
     }
-    LaunchedEffect(jumpToPage) {
-        if (jumpToPage < 0) return@LaunchedEffect
-        val index = blocks.indexOfFirst { it.pageIndex >= jumpToPage }
-        if (index >= 0) listState.animateScrollToItem(index)
+    LaunchedEffect(Unit) {
+        if (listState.firstVisibleItemIndex != start) listState.scrollToItem(start)
     }
-    val body = bodyStyle(fontScale)
-    LazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
-    ) {
-        itemsIndexed(blocks, key = { index, _ -> index }) { _, block ->
-            when (block.style) {
-                BlockStyle.Image -> PictureBlock(block, pictures[block.imageKey], onOpenImage)
-                BlockStyle.Region -> RegionBlock(block, pageImages)
-                else -> {
-                    val heading = block.style == BlockStyle.Heading
-                    SelectionContainer {
-                        Text(
-                            text = linkedText(block, onOpenUri, onOpenPage),
-                            style = if (heading) headingStyle(block.level, fontScale) else body,
-                            modifier = Modifier.padding(top = if (heading) 18.dp else 10.dp, bottom = 2.dp),
-                        )
+    LaunchedEffect(jump?.id) {
+        val request = jump ?: return@LaunchedEffect
+        try {
+            val index = blocks.indexOfFirst { it.pageIndex >= request.page }
+            if (index >= 0) listState.scrollToItem(index)
+        } finally {
+            onJumpConsumed(request.id)
+        }
+    }
+    val body = bodyStyle(fontScale, spacing)
+    val side = pageMargin(margin)
+    val column = with(LocalDensity.current) { (body.fontSize.toPx() * MeasureEm).toDp() } + side * 2
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxHeight()
+                .widthIn(max = column),
+            contentPadding = PaddingValues(start = side, end = side, top = 24.dp, bottom = 72.dp),
+        ) {
+            itemsIndexed(blocks, key = { index, _ -> index }) { index, block ->
+                when (block.style) {
+                    BlockStyle.Image -> PictureBlock(block, pictures[block.imageKey], onOpenImage)
+                    BlockStyle.Region -> RegionBlock(block, pageImages)
+                    else -> {
+                        val heading = block.style == BlockStyle.Heading
+                        val previous = blocks.getOrNull(index - 1)
+                        val gap = gapEm(heading, previous?.style == BlockStyle.Heading)
+                        val top = with(LocalDensity.current) { (body.fontSize.toPx() * gap).toDp() }
+                        SelectionContainer {
+                            Text(
+                                text = linkedText(block, onOpenUri, onOpenPage),
+                                style = if (heading) headingStyle(block.level, fontScale, spacing) else body,
+                                modifier = Modifier.padding(top = if (index == 0) 0.dp else top),
+                            )
+                        }
                     }
                 }
             }
@@ -177,24 +202,25 @@ private fun linkAnnotation(
 }
 
 @Composable
-private fun bodyStyle(scale: Float): TextStyle {
-    val size = 18f * scale
+private fun bodyStyle(scale: Float, spacing: LineSpacing): TextStyle {
+    val size = bodySize(scale)
     return MaterialTheme.typography.bodyLarge.copy(
         fontFamily = FontFamily.Serif,
-        fontSize = size.sp,
-        lineHeight = (size * 1.5f).sp,
+        fontSize = size,
+        lineHeight = size * lineHeightRatio(spacing),
         color = MaterialTheme.colorScheme.onBackground,
     )
 }
 
 @Composable
-private fun headingStyle(level: Int, scale: Float): TextStyle {
-    val size = (if (level <= 1) 28f else 22f) * scale
-    return MaterialTheme.typography.headlineSmall.copy(
+private fun headingStyle(level: Int, scale: Float, spacing: LineSpacing): TextStyle {
+    val size = headingSize(level, scale)
+    val leading = lineHeightRatio(spacing).coerceAtMost(1.35f)
+    return MaterialTheme.typography.titleLarge.copy(
         fontFamily = FontFamily.Serif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = size.sp,
-        lineHeight = (size * 1.25f).sp,
+        fontSize = size,
+        lineHeight = size * leading,
         color = MaterialTheme.colorScheme.onBackground,
     )
 }

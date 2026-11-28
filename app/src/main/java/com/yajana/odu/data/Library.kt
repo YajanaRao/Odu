@@ -31,6 +31,20 @@ enum class ViewMode {
     Page,
 }
 
+enum class PageMargin {
+    Narrow,
+    Medium,
+    Wide,
+}
+
+enum class LineSpacing {
+    Tight,
+    Medium,
+    Loose,
+}
+
+val FontScaleRange = 0.8f..1.6f
+
 data class DocumentRecord(
     val id: String,
     val title: String,
@@ -45,6 +59,8 @@ data class DocumentRecord(
 data class ReadingSettings(
     val theme: ReaderTheme = ReaderTheme.System,
     val fontScale: Float = 1f,
+    val margin: PageMargin = PageMargin.Medium,
+    val lineSpacing: LineSpacing = LineSpacing.Medium,
 )
 
 private val Context.oduStore by preferencesDataStore(name = "odu")
@@ -63,7 +79,10 @@ class Library(context: Context) {
     val settings: Flow<ReadingSettings> = store.data.map { prefs ->
         ReadingSettings(
             theme = prefs[THEME]?.let { runCatching { ReaderTheme.valueOf(it) }.getOrNull() } ?: ReaderTheme.System,
-            fontScale = prefs[FONT_SCALE] ?: 1f,
+            fontScale = (prefs[FONT_SCALE] ?: 1f).coerceIn(FontScaleRange),
+            margin = prefs[MARGIN]?.let { runCatching { PageMargin.valueOf(it) }.getOrNull() } ?: PageMargin.Medium,
+            lineSpacing = prefs[LINE_SPACING]?.let { runCatching { LineSpacing.valueOf(it) }.getOrNull() }
+                ?: LineSpacing.Medium,
         )
     }
 
@@ -122,7 +141,15 @@ class Library(context: Context) {
     }
 
     suspend fun setFontScale(scale: Float) {
-        store.edit { prefs -> prefs[FONT_SCALE] = scale.coerceIn(0.85f, 1.7f) }
+        store.edit { prefs -> prefs[FONT_SCALE] = scale.coerceIn(FontScaleRange) }
+    }
+
+    suspend fun setMargin(margin: PageMargin) {
+        store.edit { prefs -> prefs[MARGIN] = margin.name }
+    }
+
+    suspend fun setLineSpacing(spacing: LineSpacing) {
+        store.edit { prefs -> prefs[LINE_SPACING] = spacing.name }
     }
 
     private fun decodeDocuments(raw: String?): List<DocumentRecord> {
@@ -171,5 +198,7 @@ class Library(context: Context) {
         val DOCUMENTS = stringPreferencesKey("documents")
         val THEME = stringPreferencesKey("theme")
         val FONT_SCALE = floatPreferencesKey("font_scale")
+        val MARGIN = stringPreferencesKey("margin")
+        val LINE_SPACING = stringPreferencesKey("line_spacing")
     }
 }

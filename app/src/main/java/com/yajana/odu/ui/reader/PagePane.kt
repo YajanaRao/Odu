@@ -44,6 +44,8 @@ fun PagePane(
     images: PageImages,
     initialPage: Int,
     onVisiblePage: (Int) -> Unit,
+    jump: PageJump? = null,
+    onJumpConsumed: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val start = initialPage.coerceIn(0, (images.pageCount - 1).coerceAtLeast(0))
@@ -54,12 +56,23 @@ fun PagePane(
             .drop(1)
             .collect(onVisiblePage)
     }
+    LaunchedEffect(Unit) {
+        if (listState.firstVisibleItemIndex != start) listState.scrollToItem(start)
+    }
+    LaunchedEffect(jump?.id) {
+        val request = jump ?: return@LaunchedEffect
+        try {
+            listState.scrollToItem(request.page.coerceIn(0, (images.pageCount - 1).coerceAtLeast(0)))
+        } finally {
+            onJumpConsumed(request.id)
+        }
+    }
     LazyColumn(
         state = listState,
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surfaceVariant),
-        contentPadding = PaddingValues(vertical = 12.dp),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 72.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(images.pageCount, key = { it }) { index ->

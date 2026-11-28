@@ -9,6 +9,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.yajana.odu.data.Library
+import com.yajana.odu.data.LineSpacing
+import com.yajana.odu.data.PageMargin
 import com.yajana.odu.data.ReaderTheme
 import com.yajana.odu.data.ViewMode
 import com.yajana.odu.pdf.PageImages
@@ -23,7 +25,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
@@ -44,6 +45,8 @@ data class ReaderUiState(
     val error: String? = null,
     val fontScale: Float = 1f,
     val theme: ReaderTheme = ReaderTheme.System,
+    val margin: PageMargin = PageMargin.Medium,
+    val lineSpacing: LineSpacing = LineSpacing.Medium,
 )
 
 class ReaderViewModel(
@@ -65,13 +68,22 @@ class ReaderViewModel(
     var pictures by mutableStateOf<Map<String, Bitmap>>(emptyMap())
         private set
 
-    var jumpToPage by mutableIntStateOf(-1)
+    var pageJump by mutableStateOf<PageJump?>(null)
         private set
+
+    private var jumpSerial = 0L
 
     init {
         viewModelScope.launch {
             library.settings.collect { settings ->
-                _state.update { it.copy(fontScale = settings.fontScale, theme = settings.theme) }
+                _state.update {
+                    it.copy(
+                        fontScale = settings.fontScale,
+                        theme = settings.theme,
+                        margin = settings.margin,
+                        lineSpacing = settings.lineSpacing,
+                    )
+                }
             }
         }
         viewModelScope.launch { open() }
@@ -108,12 +120,24 @@ class ReaderViewModel(
     }
 
     fun focusPage(page: Int) {
-        jumpToPage = page
+        pageJump = PageJump(page, ++jumpSerial)
         onPageVisible(page)
+    }
+
+    fun consumePageJump(id: Long) {
+        if (pageJump?.id == id) pageJump = null
     }
 
     fun setFontScale(scale: Float) {
         viewModelScope.launch { library.setFontScale(scale) }
+    }
+
+    fun setMargin(margin: PageMargin) {
+        viewModelScope.launch { library.setMargin(margin) }
+    }
+
+    fun setLineSpacing(spacing: LineSpacing) {
+        viewModelScope.launch { library.setLineSpacing(spacing) }
     }
 
     override fun onCleared() {
@@ -237,3 +261,5 @@ class ReaderViewModel(
         }
     }
 }
+
+data class PageJump(val page: Int, val id: Long)

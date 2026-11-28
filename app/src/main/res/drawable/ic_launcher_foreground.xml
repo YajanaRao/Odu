@@ -4,6 +4,10 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Shifted left of the box center so the heavier right-hand mark sits on the optical center. -->
+    <group
+        android:translateX="-5"
+        android:translateY="0">
     <!-- Open page. The right-hand stroke is a simple nod to ಓ. -->
     <path
         android:fillColor="#F7F5F2"
@@ -24,4 +28,5 @@
         android:strokeWidth="1.8"
         android:strokeLineCap="round"
         android:pathData="M79,39C83,37 87,41 85,45" />
+    </group>
 </vector>
