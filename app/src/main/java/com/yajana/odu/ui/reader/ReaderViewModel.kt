@@ -1,0 +1,199 @@
+package com.yajana.odu.ui.reader
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
+import com.yajana.odu.data.Library
+import com.yajana.odu.data.ReaderTheme
+import com.yajana.odu.data.ViewMode
+import com.yajana.odu.pdf.PageImages
+import com.yajana.odu.pdf.PdfTexts
+import com.yajana.odu.pdf.ReflowCache
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import odu.reflow.ReadingBlock
+import odu.reflow.ReadingOrder
+
+data class ReaderUiState(
+    val title: String = "",
+    val mode: ViewMode = ViewMode.Reflow,
+    val blocks: List<ReadingBlock>? = null,
+    val pageCount: Int = 0,
+    val pageIndex: Int = 0,
+    val blockIndex: Int = 0,
+    val extracting: Boolean = true,
+    val extractPage: Int = 0,
+    val extractTotal: Int = 0,
+    val error: String? = null,
+    val fontScale: Float = 1f,
+    val theme: ReaderTheme = ReaderTheme.Light,
+)
+
+class ReaderViewModel(
+    app: Application,
+    private val documentId: String,
+) : AndroidViewModel(app) {
+    private val library = Library(app)
+    private val cache = ReflowCache(library)
+    private var persistJob: Job? = null
+    private var initialPage = 0
+    private var initialBlock = 0
+
+    private val _state = MutableStateFlow(ReaderUiState())
+    val state = _state.asStateFlow()
+
+    var pages: PageImages? = null
+        private set
+
+    init {
+        viewModelScope.launch {
+            library.settings.collect { settings ->
+                _state.update { it.copy(fontScale = settings.fontScale, theme = settings.theme) }
+            }
+        }
+        viewModelScope.launch { open() }
+    }
+
+    fun setMode(mode: ViewMode) {
+        _state.update { current ->
+            val blockIndex = current.blocks?.let { blocks ->
+                if (mode == ViewMode.Reflow) {
+                    blocks.indexOfFirst { it.pageIndex >= current.pageIndex }.coerceAtLeast(0)
+                } else {
+                    current.blockIndex
+                }
+            } ?: current.blockIndex
+            current.copy(mode = mode, blockIndex = blockIndex)
+        }
+        rememberPlace()
+    }
+
+    fun onReflowVisible(index: Int) {
+        val blocks = _state.value.blocks ?: return
+        val page = blocks.getOrNull(index)?.pageIndex ?: return
+        if (index == _state.value.blockIndex && page == _state.value.pageIndex) return
+        _state.update { it.copy(blockIndex = index, pageIndex = page) }
+        rememberPlace()
+    }
+
+    fun onPageVisible(index: Int) {
+        if (index == _state.value.pageIndex) return
+        val blocks = _state.value.blocks
+        val blockIndex = blocks?.indexOfFirst { it.pageIndex >= index }?.takeIf { it >= 0 } ?: _state.value.blockIndex
+        _state.update { it.copy(pageIndex = index, blockIndex = blockIndex) }
+        rememberPlace()
+    }
+
+    fun setTheme(theme: ReaderTheme) {
+        viewModelScope.launch { library.setTheme(theme) }
+    }
+
+    fun setFontScale(scale: Float) {
+        viewModelScope.launch { library.setFontScale(scale) }
+    }
+
+    override fun onCleared() {
+        val snapshot = _state.value
+        runBlocking {
+            library.updatePlace(documentId, snapshot.pageIndex, snapshot.blockIndex, snapshot.mode)
+        }
+        pages?.close()
+        pages = null
+    }
+
+    private suspend fun open() {
+        val record = library.find(documentId)
+        val file = library.pdfFile(documentId)
+        if (record == null || !file.exists()) {
+            _state.update { it.copy(extracting = false, error = "This PDF is no longer on the device.") }
+            return
+        }
+        initialPage = record.pageIndex
+        initialBlock = record.blockIndex
+        val images = try {
+            withContext(Dispatchers.IO) { PageImages(file) }
+        } catch (_: Exception) {
+            _state.update { it.copy(extracting = false, error = "This PDF could not be opened.", title = record.title) }
+            return
+        }
+        pages = images
+        val pageCount = images.pageCount
+        val pageIndex = record.pageIndex.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+        _state.update {
+            it.copy(
+                title = record.title,
+                mode = record.viewMode,
+                pageCount = pageCount,
+                pageIndex = pageIndex,
+                blockIndex = record.blockIndex,
+                error = null,
+            )
+        }
+        library.updatePlace(documentId, pageIndex, record.blockIndex, record.viewMode, pageCount)
+        val cached = withContext(Dispatchers.IO) { cache.read(documentId, file) }
+        if (cached != null) {
+            publish(cached)
+            return
+        }
+        val blocks = try {
+            withContext(Dispatchers.IO) {
+                val extracted = PdfTexts.extract(getApplication(), file) { page, total ->
+                    _state.update { it.copy(extractPage = page + 1, extractTotal = total) }
+                }
+                ReadingOrder.build(extracted.pages)
+            }
+        } catch (_: Exception) {
+            _state.update { it.copy(extracting = false, blocks = emptyList(), error = null) }
+            return
+        }
+        withContext(Dispatchers.IO) { cache.write(documentId, file, blocks) }
+        publish(blocks)
+    }
+
+    private fun publish(blocks: List<ReadingBlock>) {
+        _state.update { current ->
+            val blockIndex = if (blocks.isEmpty()) {
+                0
+            } else if (current.pageIndex == initialPage) {
+                initialBlock.coerceIn(0, blocks.lastIndex)
+            } else {
+                blocks.indexOfFirst { it.pageIndex >= current.pageIndex }.coerceAtLeast(0)
+            }
+            current.copy(blocks = blocks, blockIndex = blockIndex, extracting = false)
+        }
+    }
+
+    private fun rememberPlace() {
+        val snapshot = _state.value
+        val place = Place(snapshot.pageIndex, snapshot.blockIndex, snapshot.mode)
+        persistJob?.cancel()
+        persistJob = viewModelScope.launch {
+            delay(350)
+            library.updatePlace(documentId, place.page, place.block, place.mode)
+        }
+    }
+
+    private data class Place(val page: Int, val block: Int, val mode: ViewMode)
+
+    companion object {
+        fun factory(documentId: String): ViewModelProvider.Factory {
+            return object : ViewModelProvider.Factory {
+                override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+                    val app = checkNotNull(extras[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY])
+                    @Suppress("UNCHECKED_CAST")
+                    return ReaderViewModel(app, documentId) as T
+                }
+            }
+        }
+    }
+}
