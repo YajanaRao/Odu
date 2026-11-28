@@ -254,6 +254,36 @@ class ReadingOrderTest {
     }
 
     @Test
+    fun keepsTheWordSpaceInATrackedHeading() {
+        val key = glyphs("KEY", 40f, 80f, 18f, extra = 3f).mapIndexed { index, run ->
+            run.copy(spaceBefore = index > 0)
+        }
+        val findings = glyphs("FINDINGS", key.last().right + 14f, 80f, 18f, extra = 3f).mapIndexed { index, run ->
+            run.copy(spaceBefore = true)
+        }
+        val text = ReadingOrder.build(listOf(page(0, *(key + findings).toTypedArray()))).joinToString(" ") { it.text }
+
+        assertEquals("KEY FINDINGS", text)
+    }
+
+    @Test
+    fun keepsAMiddotOnItsLine() {
+        val broker = glyphs("Broker", 40f, 90f, 14f, extra = 0.3f)
+        val note = glyphs("note", broker.last().right + 6f, 90f, 14f, extra = 0.3f).mapIndexed { index, run ->
+            if (index == 0) run.copy(spaceBefore = true) else run
+        }
+        val dotLeft = note.last().right + 5f
+        val dot = TextRun("·", dotLeft, 96f, dotLeft + 4f, 102f, 14f, spaceBefore = true)
+        val march = glyphs("March", dot.right + 6f, 90f, 14f, extra = 0.3f).mapIndexed { index, run ->
+            if (index == 0) run.copy(spaceBefore = true) else run
+        }
+        val text = ReadingOrder.build(listOf(page(0, *(broker + note + listOf(dot) + march).toTypedArray())))
+            .joinToString(" ") { it.text }
+
+        assertEquals("Broker note · March", text)
+    }
+
+    @Test
     fun doesNotPromoteALoneGlyphToAHeading() {
         val word = glyphs("writing", 48f, 160f, 12f, extra = 0.3f).toMutableList()
         val gee = word.removeAt(word.lastIndex)

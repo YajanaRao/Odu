@@ -39,7 +39,7 @@ internal fun groupLines(runs: List<TextRun>, pageIndex: Int, pageWidth: Float): 
     val usable = runs.filter { it.text.isNotBlank() }
     if (usable.isEmpty()) return emptyList()
     val fonts = usable.map { it.fontSize }.sorted()
-    val tolerance = max(2f, fonts[fonts.size / 2] * 0.45f)
+    val tolerance = max(3f, fonts[fonts.size / 2] * 0.6f)
     val sorted = usable.sortedWith(compareBy({ lineAnchor(it) }, { it.left }))
     val clusters = mutableListOf<MutableList<TextRun>>()
     val baselines = mutableListOf<Float>()
@@ -62,10 +62,37 @@ internal fun groupLines(runs: List<TextRun>, pageIndex: Int, pageWidth: Float): 
             baselines[best] = clusters[best].map { lineAnchor(it) }.average().toFloat()
         }
     }
-    return clusters
+    return absorbPunctuation(clusters)
         .flatMap { splitColumnGaps(it, pageWidth) }
         .map { Line(it, pageIndex) }
         .sortedWith(compareBy({ it.top }, { it.left }))
+}
+
+private fun absorbPunctuation(clusters: List<MutableList<TextRun>>): List<MutableList<TextRun>> {
+    val prose = mutableListOf<MutableList<TextRun>>()
+    val marks = mutableListOf<MutableList<TextRun>>()
+    for (cluster in clusters) {
+        if (cluster.any { run -> run.text.any { it.isLetterOrDigit() } }) prose += cluster else marks += cluster
+    }
+    for (mark in marks) {
+        val host = prose.filter { closeEnough(it, mark) }.minByOrNull { verticalDistance(it, mark) }
+        if (host != null) host += mark else prose += mark
+    }
+    return prose
+}
+
+private fun closeEnough(host: List<TextRun>, mark: List<TextRun>): Boolean {
+    val font = representativeFont(host)
+    if (verticalDistance(host, mark) > font * 0.8f) return false
+    val left = host.minOf { it.left } - font
+    val right = host.maxOf { it.right } + font
+    return mark.any { it.centerX in left..right }
+}
+
+private fun verticalDistance(host: List<TextRun>, mark: List<TextRun>): Float {
+    val hostAnchor = host.map { lineAnchor(it) }.average()
+    val markAnchor = mark.map { lineAnchor(it) }.average()
+    return abs(hostAnchor - markAnchor).toFloat()
 }
 
 internal fun splitColumnGaps(runs: List<TextRun>, pageWidth: Float): List<List<TextRun>> {
@@ -100,13 +127,13 @@ internal fun splitColumnGaps(runs: List<TextRun>, pageWidth: Float): List<List<T
     return groups
 }
 
-internal fun lineAnchor(run: TextRun): Float = run.top + run.fontSize * 0.8f
+internal fun lineAnchor(run: TextRun): Float = (run.top + run.bottom) / 2f
 
 internal fun joinRuns(runs: List<TextRun>): Joined {
     val sorted = runs.sortedBy { it.left }
     val inferred = assembleRuns(sorted, inferGaps = true, honorMarks = true)
     if (!mostlyLetterFragments(inferred.text)) return inferred
-    return assembleRuns(sorted, inferGaps = false, honorMarks = false)
+    return assembleRuns(sorted, inferGaps = true, honorMarks = false)
 }
 
 private fun assembleRuns(sorted: List<TextRun>, inferGaps: Boolean, honorMarks: Boolean): Joined {
