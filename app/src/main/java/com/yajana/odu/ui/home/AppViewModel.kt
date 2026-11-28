@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import java.io.File
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.yajana.odu.data.DocumentRecord
@@ -70,6 +71,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun remove(record: DocumentRecord) {
         viewModelScope.launch { library.remove(record.id) }
     }
+
+    fun documentFile(id: String): File = library.pdfFile(id)
 
     fun setTheme(theme: ReaderTheme) {
         viewModelScope.launch { library.setTheme(theme) }

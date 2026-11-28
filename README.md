@@ -32,4 +32,4 @@ Reading-order tests alone:
 
 ## CI
 
-GitHub Actions runs the unit tests and builds the debug APK on every push and pull request. The APK is the `odu-debug` artifact. A second job boots an emulator, runs the extraction checks on the sample PDFs, and uploads `odu-reflow-screenshots`.
+GitHub Actions runs the unit tests and builds the debug APK on every push and pull request. The APK is the `odu-debug` artifact. A second job boots an emulator, runs the extraction checks on the sample PDFs, and uploads `odu-reflow-screenshots`, `odu-icon-preview`, and `odu-ux-screenshots`.

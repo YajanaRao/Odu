@@ -9,6 +9,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.yajana.odu.data.Library
+import com.yajana.odu.data.LineSpacing
+import com.yajana.odu.data.PageMargin
 import com.yajana.odu.data.ReaderTheme
 import com.yajana.odu.data.ViewMode
 import com.yajana.odu.pdf.PageImages
@@ -44,6 +46,8 @@ data class ReaderUiState(
     val error: String? = null,
     val fontScale: Float = 1f,
     val theme: ReaderTheme = ReaderTheme.System,
+    val margin: PageMargin = PageMargin.Medium,
+    val lineSpacing: LineSpacing = LineSpacing.Medium,
 )
 
 class ReaderViewModel(
@@ -71,7 +75,14 @@ class ReaderViewModel(
     init {
         viewModelScope.launch {
             library.settings.collect { settings ->
-                _state.update { it.copy(fontScale = settings.fontScale, theme = settings.theme) }
+                _state.update {
+                    it.copy(
+                        fontScale = settings.fontScale,
+                        theme = settings.theme,
+                        margin = settings.margin,
+                        lineSpacing = settings.lineSpacing,
+                    )
+                }
             }
         }
         viewModelScope.launch { open() }
@@ -114,6 +125,14 @@ class ReaderViewModel(
 
     fun setFontScale(scale: Float) {
         viewModelScope.launch { library.setFontScale(scale) }
+    }
+
+    fun setMargin(margin: PageMargin) {
+        viewModelScope.launch { library.setMargin(margin) }
+    }
+
+    fun setLineSpacing(spacing: LineSpacing) {
+        viewModelScope.launch { library.setLineSpacing(spacing) }
     }
 
     override fun onCleared() {

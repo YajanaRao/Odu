@@ -79,11 +79,14 @@ jobs:
             ./gradlew :app:connectedDebugAndroidTest --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
             mkdir -p reflow-output
             adb shell run-as com.yajana.odu ls -l files
-            mkdir -p icon-output
+            mkdir -p icon-output ux-output
             adb exec-out run-as com.yajana.odu cat files/reflow-no-spaces.png > reflow-output/reflow-no-spaces.png
             adb exec-out run-as com.yajana.odu cat files/reflow-broker.png > reflow-output/reflow-broker.png
             adb exec-out run-as com.yajana.odu cat files/icon-preview.png > icon-output/icon-preview.png
-            python3 -c 'import pathlib; paths=["reflow-output/reflow-no-spaces.png","reflow-output/reflow-broker.png","icon-output/icon-preview.png"]; bad=[path for path in paths if not pathlib.Path(path).read_bytes().startswith(b"\x89PNG")]; assert not bad, bad'
+            for name in ux-library ux-reader-hidden ux-reader-chrome ux-reader-aa ux-reader-dark ux-reader-sepia; do
+              adb exec-out run-as com.yajana.odu cat files/$name.png > ux-output/$name.png
+            done
+            python3 -c 'import pathlib; paths=["reflow-output/reflow-no-spaces.png","reflow-output/reflow-broker.png","icon-output/icon-preview.png","ux-output/ux-library.png","ux-output/ux-reader-hidden.png","ux-output/ux-reader-chrome.png","ux-output/ux-reader-aa.png","ux-output/ux-reader-dark.png","ux-output/ux-reader-sepia.png"]; bad=[path for path in paths if not pathlib.Path(path).read_bytes().startswith(b"\x89PNG")]; assert not bad, bad'
 
       - uses: actions/upload-artifact@v7
         if: always()
@@ -98,3 +101,10 @@ jobs:
           name: odu-icon-preview
           path: icon-output/icon-preview.png
           if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: odu-ux-screenshots
+          path: ux-output/**/*.png
+          if-no-files-found: error
