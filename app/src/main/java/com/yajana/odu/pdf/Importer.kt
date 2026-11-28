@@ -70,52 +70,87 @@ class Importer(
     private suspend fun store(source: File, sourceLabel: String, fallbackTitle: String): String {
         val id = sha256(source).take(20)
         val dest = library.pdfFile(id)
-        if (source.absolutePath != dest.absolutePath) {
-            source.copyTo(dest, overwrite = true)
+        val created = !dest.exists()
+        try {
+            if (source.absolutePath != dest.absolutePath) {
+                source.copyTo(dest, overwrite = true)
+            }
+            val pageCount = pageCount(dest)
+            val title = readTitle(dest) ?: fallbackTitle
+            val existing = library.find(id)
+            library.upsert(
+                (existing ?: DocumentRecord(id = id, title = title, sourceLabel = sourceLabel, openedAt = 0L)).copy(
+                    title = title.ifBlank { fallbackTitle },
+                    sourceLabel = sourceLabel,
+                    openedAt = System.currentTimeMillis(),
+                    pageCount = pageCount,
+                ),
+            )
+            return id
+        } catch (error: Exception) {
+            if (created) dest.delete()
+            throw error
         }
-        val pageCount = pageCount(dest)
-        val title = readTitle(dest) ?: fallbackTitle
-        val existing = library.find(id)
-        library.upsert(
-            (existing ?: DocumentRecord(id = id, title = title, sourceLabel = sourceLabel, openedAt = 0L)).copy(
-                title = title.ifBlank { fallbackTitle },
-                sourceLabel = sourceLabel,
-                openedAt = System.currentTimeMillis(),
-                pageCount = pageCount,
-            ),
-        )
-        return id
     }
 
     private fun download(url: String, dest: File, onProgress: (Float?) -> Unit) {
-        val connection = (URI(url).toURL().openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = true
+        var current = url
+        var connection: HttpURLConnection? = null
+        try {
+            for (hop in 0 until 5) {
+                connection?.disconnect()
+                connection = open(current)
+                val code = connection.responseCode
+                if (code in 300..399) {
+                    current = redirectTarget(current, connection)
+                    continue
+                }
+                if (code !in 200..299) throw ImportException("Could not download the PDF ($code).")
+                copyResponse(connection, dest, onProgress)
+                return
+            }
+            throw ImportException("Could not download the PDF (too many redirects).")
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun open(url: String): HttpURLConnection {
+        return (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             connectTimeout = 20_000
             readTimeout = 60_000
             setRequestProperty("User-Agent", "Odu/1.0")
             setRequestProperty("Accept", "application/pdf,*/*")
         }
-        try {
-            val code = connection.responseCode
-            if (code !in 200..299) throw ImportException("Could not download the PDF ($code).")
-            val total = connection.contentLengthLong
-            if (total > MAX_BYTES) throw ImportException("That PDF is larger than 300 MB.")
-            connection.inputStream.use { input ->
-                dest.outputStream().use { output ->
-                    val buffer = ByteArray(DEFAULT_BUFFER)
-                    var readTotal = 0L
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        readTotal += read
-                        if (readTotal > MAX_BYTES) throw ImportException("That PDF is larger than 300 MB.")
-                        output.write(buffer, 0, read)
-                        if (total > 0L) onProgress(readTotal.toFloat() / total.toFloat())
-                    }
+    }
+
+    private fun redirectTarget(current: String, connection: HttpURLConnection): String {
+        val location = connection.getHeaderField("Location")
+            ?: throw ImportException("Could not download the PDF (${connection.responseCode}).")
+        val resolved = URI(current).resolve(location)
+        if (resolved.scheme != "http" && resolved.scheme != "https") {
+            throw ImportException("Could not download the PDF (${connection.responseCode}).")
+        }
+        return resolved.toString()
+    }
+
+    private fun copyResponse(connection: HttpURLConnection, dest: File, onProgress: (Float?) -> Unit) {
+        val total = connection.contentLengthLong
+        if (total > MAX_BYTES) throw ImportException("That PDF is larger than 300 MB.")
+        connection.inputStream.use { input ->
+            dest.outputStream().use { output ->
+                val buffer = ByteArray(DEFAULT_BUFFER)
+                var readTotal = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    readTotal += read
+                    if (readTotal > MAX_BYTES) throw ImportException("That PDF is larger than 300 MB.")
+                    output.write(buffer, 0, read)
+                    if (total > 0L) onProgress(readTotal.toFloat() / total.toFloat())
                 }
             }
-        } finally {
-            connection.disconnect()
         }
     }
 

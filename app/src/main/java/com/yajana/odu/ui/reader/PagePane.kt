@@ -86,15 +86,10 @@ private fun PdfPageImage(images: PageImages, index: Int, pageCount: Int, widthPx
             rendered?.recycle()
             return@LaunchedEffect
         }
-        val previous = bitmap
         bitmap = rendered
-        if (previous != null && previous !== rendered) previous.recycle()
     }
     DisposableEffect(images, index, widthPx) {
-        onDispose {
-            bitmap?.recycle()
-            bitmap = null
-        }
+        onDispose { bitmap = null }
     }
     val current = bitmap
     if (current == null) {

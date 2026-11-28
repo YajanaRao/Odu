@@ -12,14 +12,15 @@ import com.yajana.odu.data.ViewMode
 import com.yajana.odu.pdf.PageImages
 import com.yajana.odu.pdf.PdfTexts
 import com.yajana.odu.pdf.ReflowCache
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import odu.reflow.ReadingBlock
 import odu.reflow.ReadingOrder
@@ -67,11 +68,7 @@ class ReaderViewModel(
     fun setMode(mode: ViewMode) {
         _state.update { current ->
             val blockIndex = current.blocks?.let { blocks ->
-                if (mode == ViewMode.Reflow) {
-                    blocks.indexOfFirst { it.pageIndex >= current.pageIndex }.coerceAtLeast(0)
-                } else {
-                    current.blockIndex
-                }
+                if (mode == ViewMode.Reflow) blockIndexForPage(blocks, current.pageIndex) else current.blockIndex
             } ?: current.blockIndex
             current.copy(mode = mode, blockIndex = blockIndex)
         }
@@ -89,7 +86,7 @@ class ReaderViewModel(
     fun onPageVisible(index: Int) {
         if (index == _state.value.pageIndex) return
         val blocks = _state.value.blocks
-        val blockIndex = blocks?.indexOfFirst { it.pageIndex >= index }?.takeIf { it >= 0 } ?: _state.value.blockIndex
+        val blockIndex = blocks?.let { blockIndexForPage(it, index) } ?: _state.value.blockIndex
         _state.update { it.copy(pageIndex = index, blockIndex = blockIndex) }
         rememberPlace()
     }
@@ -104,11 +101,15 @@ class ReaderViewModel(
 
     override fun onCleared() {
         val snapshot = _state.value
-        runBlocking {
-            library.updatePlace(documentId, snapshot.pageIndex, snapshot.blockIndex, snapshot.mode)
-        }
-        pages?.close()
+        val images = pages
         pages = null
+        persistJob?.cancel()
+        cleanup.launch {
+            runCatching {
+                library.updatePlace(documentId, snapshot.pageIndex, snapshot.blockIndex, snapshot.mode)
+            }
+            images?.close()
+        }
     }
 
     private suspend fun open() {
@@ -156,21 +157,25 @@ class ReaderViewModel(
             _state.update { it.copy(extracting = false, blocks = emptyList(), error = null) }
             return
         }
-        withContext(Dispatchers.IO) { cache.write(documentId, file, blocks) }
+        withContext(Dispatchers.IO) { runCatching { cache.write(documentId, file, blocks) } }
         publish(blocks)
     }
 
     private fun publish(blocks: List<ReadingBlock>) {
         _state.update { current ->
-            val blockIndex = if (blocks.isEmpty()) {
-                0
-            } else if (current.pageIndex == initialPage) {
-                initialBlock.coerceIn(0, blocks.lastIndex)
+            val blockIndex = if (blocks.isEmpty() || current.pageIndex == initialPage) {
+                initialBlock.coerceIn(0, blocks.lastIndex.coerceAtLeast(0))
             } else {
-                blocks.indexOfFirst { it.pageIndex >= current.pageIndex }.coerceAtLeast(0)
+                blockIndexForPage(blocks, current.pageIndex)
             }
             current.copy(blocks = blocks, blockIndex = blockIndex, extracting = false)
         }
+    }
+
+    private fun blockIndexForPage(blocks: List<ReadingBlock>, pageIndex: Int): Int {
+        if (blocks.isEmpty()) return 0
+        val atOrAfter = blocks.indexOfFirst { it.pageIndex >= pageIndex }
+        return if (atOrAfter >= 0) atOrAfter else blocks.lastIndex
     }
 
     private fun rememberPlace() {
@@ -186,6 +191,8 @@ class ReaderViewModel(
     private data class Place(val page: Int, val block: Int, val mode: ViewMode)
 
     companion object {
+        private val cleanup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
         fun factory(documentId: String): ViewModelProvider.Factory {
             return object : ViewModelProvider.Factory {
                 override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {

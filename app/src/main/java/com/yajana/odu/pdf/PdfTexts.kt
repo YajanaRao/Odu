@@ -82,16 +82,16 @@ object PdfTexts {
             val bottom = originTop - pdfBottom
             if (right - left <= 0.05f || bottom - top <= 0.05f) continue
             val current = word
-            val fontSize = if (current == null) fontSize(textPage, index, bottom - top) else current.fontSize
+            val measured = fontSize(textPage, index, bottom - top)
             if (current != null) {
                 val gap = left - current.right
                 val vertical = abs(((top + bottom) / 2f) - current.centerY)
-                val sizeShift = abs(fontSize - current.fontSize)
-                if (gap > fontSize * 0.34f || vertical > fontSize * 0.65f || sizeShift > 0.8f) {
+                val sizeShift = abs(measured - current.fontSize)
+                if (gap > measured * 0.34f || vertical > measured * 0.65f || sizeShift > 0.8f) {
                     flush()
                 }
             }
-            val target = word ?: Word(fontSize(textPage, index, bottom - top)).also { word = it }
+            val target = word ?: Word(measured).also { word = it }
             target.add(character, left, top, right, bottom)
         }
         flush()

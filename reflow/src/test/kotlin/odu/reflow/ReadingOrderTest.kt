@@ -141,6 +141,14 @@ class ReadingOrderTest {
     }
 
     @Test
+    fun joinsAHyphenThatCrossesAPage() {
+        val first = page(0, run("The commit-", 48f, 760f, width = 200f))
+        val second = page(1, run("tee continued.", 48f, 140f, width = 210f))
+
+        assertEquals("The committee continued.", ReadingOrder.build(listOf(first, second)).single().text)
+    }
+
+    @Test
     fun joinsASoftHyphenAcrossLines() {
         val page = page(
             0,

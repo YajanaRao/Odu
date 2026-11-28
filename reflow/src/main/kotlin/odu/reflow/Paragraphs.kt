@@ -57,6 +57,9 @@ private fun shouldBreak(previous: PlacedLine, next: PlacedLine): Boolean {
     val after = next.line
     if (abs(before.fontSize - after.fontSize) > 0.8f) return true
     if (!overlapsHorizontally(before, after)) return true
+    if (before.pageIndex != after.pageIndex) {
+        return !endsWithBreakHyphen(before.text)
+    }
     val gap = after.top - before.bottom
     if (gap < -before.fontSize * 0.25f) return true
     if (gap > before.fontSize * 1.05f) return true
