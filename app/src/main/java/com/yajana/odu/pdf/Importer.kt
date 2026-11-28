@@ -129,9 +129,9 @@ class Importer(
         val location = connection.getHeaderField("Location")
             ?: throw ImportException("Could not download the PDF (${connection.responseCode}).")
         val resolved = URI(current).resolve(location)
-        if (resolved.scheme != "http" && resolved.scheme != "https") {
-            throw ImportException("Could not download the PDF (${connection.responseCode}).")
-        }
+        val secure = URI(current).scheme == "https"
+        val allowed = resolved.scheme == "https" || (resolved.scheme == "http" && !secure)
+        if (!allowed) throw ImportException("Could not download the PDF (${connection.responseCode}).")
         return resolved.toString()
     }
 
