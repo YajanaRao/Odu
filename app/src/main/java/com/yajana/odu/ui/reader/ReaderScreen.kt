@@ -77,14 +77,20 @@ fun ReaderScreen(documentId: String, onBack: () -> Unit) {
             .centerTap(enabled = !showSheet) { chromeVisible = !chromeVisible }
             .readingActions(if (showChrome) hideLabel else showLabel) { chromeVisible = !chromeVisible },
     ) {
-        ReaderBody(
-            state = state,
-            viewModel = viewModel,
-            onOpenImage = { zoomed = it },
-            onOpenUri = { pendingUri = it },
-        )
         val showLocation = !showChrome && state.pageCount > 0 && state.error == null &&
             (state.mode == ViewMode.Page || !state.blocks.isNullOrEmpty())
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = if (showLocation) 48.dp else 0.dp),
+        ) {
+            ReaderBody(
+                state = state,
+                viewModel = viewModel,
+                onOpenImage = { zoomed = it },
+                onOpenUri = { pendingUri = it },
+            )
+        }
         if (showLocation) {
             ReadingLocation(
                 pageIndex = state.pageIndex,

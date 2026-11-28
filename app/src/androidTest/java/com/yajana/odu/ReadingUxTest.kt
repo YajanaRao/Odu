@@ -132,7 +132,10 @@ class ReadingUxTest {
 
     private fun shot(name: String) {
         compose.waitForIdle()
-        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.waitForIdleSync()
+        Thread.sleep(400)
+        val bitmap = instrumentation.uiAutomation.takeScreenshot()
         assertNotNull(bitmap)
         val file = File(app().filesDir, "$name.png")
         file.outputStream().use { bitmap!!.compress(Bitmap.CompressFormat.PNG, 100, it) }

@@ -214,11 +214,13 @@ private fun BookCover(file: File) {
     var bitmap by remember(file.path) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(file.path) {
         if (!file.exists()) return@LaunchedEffect
-        bitmap = withContext(Dispatchers.IO) {
+        val rendered = withContext(Dispatchers.IO) {
             runCatching {
                 PageImages(file).use { images -> images.render(0, 180) }
             }.getOrNull()
         }
+        bitmap = rendered?.copy(Bitmap.Config.ARGB_8888, false)
+        rendered?.recycle()
     }
     val shape = RoundedCornerShape(3.dp)
     Box(
