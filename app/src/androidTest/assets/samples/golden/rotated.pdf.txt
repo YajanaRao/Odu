@@ -3,6 +3,5 @@ test
 t
 e
 t t s
-e s
-st te t
+est te s t
 Page 1

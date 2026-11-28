@@ -1,1 +1,1 @@
-Should trigger a print action .
+Should trigger a print action.

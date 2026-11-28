@@ -17,6 +17,7 @@ import odu.reflow.BlockStyle
 import odu.reflow.ReadingOrder
 import odu.reflow.ReflowCheck
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -112,8 +113,53 @@ class ReflowPipelineTest {
     }
 
     @Test
+    fun chromiumSpacingKeepsWordsIntact() {
+        assertSpacing("spacing-chromium.pdf")
+    }
+
+    @Test
+    fun writerSpacingKeepsWordsIntact() {
+        assertSpacing("spacing-writer.pdf")
+    }
+
+    @Test
+    fun chromiumNoSpaceSentenceStaysWhole() {
+        val text = reflow("nospace-chromium.pdf").replace(Regex("\\s+"), " ")
+        assertTrue(text, text.contains("Who is writing, and what the thread is for."))
+        assertTrue(text, text.contains("His name on the forum is phreakv6."))
+        assertFalse(text.contains("writin "))
+    }
+
+    @Test
+    fun screenshotSpacingReflow() {
+        saveReflowShot("spacing-chromium.pdf", "reflow-spacing.png")
+    }
+
+    private fun assertSpacing(name: String) {
+        val extracted = extract(name)
+        val blocks = ReadingOrder.build(extracted.pages)
+        val text = blocks.joinToString("\n") { it.text }
+        val flat = text.replace(Regex("\\s+"), " ")
+        assertTrue("$name\n$text", flat.contains("OVERVIEW"))
+        assertFalse("$name\n$text", flat.contains("O V"))
+        assertTrue("$name\n$text", flat.contains("Times are in India Standard Time."))
+        assertTrue("$name\n$text", flat.contains("Bharani Manoharan"))
+        assertTrue("$name\n$text", flat.contains("phreakv6"))
+        assertTrue("$name\n$text", flat.contains("The ages are the charts and screenshots."))
+        assertTrue(blocks.none { block ->
+            block.style == BlockStyle.Heading && block.text.count { it.isLetter() } < 3
+        })
+        assertTrue(name, ReflowCheck.conserves(extracted.pages, blocks))
+        checkGolden(name, text)
+    }
+
+    @Test
     fun screenshotBrokerReflow() {
-        val extracted = extract("broker-chromium.pdf")
+        saveReflowShot("broker-chromium.pdf", "reflow-broker.png")
+    }
+
+    private fun saveReflowShot(pdf: String, fileName: String) {
+        val extracted = extract(pdf)
         val blocks = ReadingOrder.build(extracted.pages)
         compose.setContent {
             OduTheme(ReaderTheme.Light) {
@@ -129,7 +175,7 @@ class ReflowPipelineTest {
         val image = compose.onRoot().captureToImage()
         val bitmap = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
         image.asAndroidBitmap(bitmap)
-        val file = File(outputDir(), "reflow-broker.png")
+        val file = File(outputDir(), fileName)
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         assertTrue(file.length() > 1000)
     }

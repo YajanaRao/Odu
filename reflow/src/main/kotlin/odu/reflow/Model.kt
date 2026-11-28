@@ -13,6 +13,8 @@ data class TextRun(
     val bottom: Float,
     val fontSize: Float,
     val mcid: Int = -1,
+    /** A space character already present in the PDF text, including one PDFium generated. */
+    val spaceBefore: Boolean = false,
 ) {
     val width: Float get() = right - left
     val height: Float get() = (bottom - top).coerceAtLeast(fontSize * 0.6f)

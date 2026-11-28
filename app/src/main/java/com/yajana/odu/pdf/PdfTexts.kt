@@ -96,9 +96,15 @@ object PdfTexts {
         val limit = min(count, raw.length)
         val runs = mutableListOf<TextRun>()
         val geometry = PageGeometry(originX, originTop, pageWidth, pageHeight)
+        var spaceBefore = false
         for (index in 0 until limit) {
             val character = raw[index]
-            if (character == '\u0000' || character.isISOControl() || character.isWhitespace()) continue
+            if (character == '\u0000' || character == '\uFFFE' || character == '\uFEFF') continue
+            if (character.isWhitespace() || character == '\u00A0') {
+                spaceBefore = true
+                continue
+            }
+            if (character.isISOControl()) continue
             val box = textPage.textPageGetCharBox(index) ?: continue
             val placed = topLeft(box.left, min(box.top, box.bottom), box.right, max(box.top, box.bottom), geometry)
             if (placed.right - placed.left <= 0.05f || placed.bottom - placed.top <= 0.05f) continue
@@ -109,7 +115,9 @@ object PdfTexts {
                 right = placed.right,
                 bottom = placed.bottom,
                 fontSize = fontSize(textPage, index, placed.bottom - placed.top),
+                spaceBefore = spaceBefore,
             )
+            spaceBefore = false
         }
         val links = page.getPageLinks().mapNotNull { link ->
             val rect = link.bounds ?: return@mapNotNull null

@@ -234,6 +234,43 @@ class ReadingOrderTest {
     }
 
     @Test
+    fun keepsKerningAndTrackingInsideWords() {
+        val kerned = glyphs("Bharani", 48f, 100f, 12f, extra = 0.4f)
+        val tracked = glyphs("OVERVIEW", 48f, 140f, 20f, extra = 20f * 0.22f).mapIndexed { index, run ->
+            run.copy(fontSize = 20f, spaceBefore = index > 0)
+        }
+        val spaced = glyphs("Manoharan", 200f, 100f, 12f, extra = 0.4f).mapIndexed { index, run ->
+            if (index == 0) run.copy(spaceBefore = true) else run
+        }
+        val page = page(0, *(kerned + spaced + tracked).toTypedArray())
+        val blocks = ReadingOrder.build(listOf(page))
+        val text = blocks.joinToString(" ") { it.text }
+
+        assertTrue(text.contains("Bharani Manoharan"), text)
+        assertTrue(text.contains("OVERVIEW"), text)
+        assertFalse(text.contains("O V"), text)
+        assertFalse(text.contains("Bha ra"), text)
+        assertEquals(BlockStyle.Heading, blocks.first { it.text.contains("OVERVIEW") }.style)
+    }
+
+    @Test
+    fun doesNotPromoteALoneGlyphToAHeading() {
+        val word = glyphs("writing", 48f, 160f, 12f, extra = 0.3f).toMutableList()
+        val gee = word.removeAt(word.lastIndex)
+        word += gee.copy(bottom = gee.bottom + 5f)
+        val page = page(
+            0,
+            run("The thread", 48f, 80f, fontSize = 22f, width = 140f),
+            *word.toTypedArray(),
+        )
+        val blocks = ReadingOrder.build(listOf(page))
+        val body = blocks.filter { it.style == BlockStyle.Body }.joinToString(" ") { it.text }
+
+        assertTrue(body.contains("writing"), body)
+        assertFalse(blocks.any { it.style == BlockStyle.Heading && it.text.trim() == "g" })
+    }
+
+    @Test
     fun reflowsSingleColumnProseThatHasNoSpaceGlyphs() {
         val page = forumPage()
         val blocks = ReadingOrder.build(listOf(page))
@@ -429,6 +466,16 @@ private fun forumPage(): PageText {
         y += 20f
     }
     return PageText(0, 600f, 800f, runs)
+}
+
+private fun glyphs(word: String, left: Float, top: Float, fontSize: Float, extra: Float): List<TextRun> {
+    var cursor = left
+    return word.map { character ->
+        val width = fontSize * 0.5f
+        val run = TextRun(character.toString(), cursor, top, cursor + width, top + fontSize, fontSize)
+        cursor += width + extra
+        run
+    }
 }
 
 private fun word(text: String, left: Float, top: Float, fontSize: Float): TextRun {

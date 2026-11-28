@@ -70,6 +70,8 @@ internal fun bodyFontSize(lines: List<Line>): Float {
 }
 
 private fun isHeading(line: Line, bodySize: Float, columnRight: Float): Boolean {
+    val letters = line.text.count { it.isLetter() }
+    if (letters < 3) return false
     val short = line.right < columnRight - line.fontSize * 2f || line.text.length <= 80
     return line.fontSize >= bodySize * 1.2f && line.text.length <= 80 && short
 }

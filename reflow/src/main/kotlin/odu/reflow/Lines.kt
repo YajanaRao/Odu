@@ -38,16 +38,17 @@ internal fun representativeFont(runs: List<TextRun>): Float {
 internal fun groupLines(runs: List<TextRun>, pageIndex: Int, pageWidth: Float): List<Line> {
     val usable = runs.filter { it.text.isNotBlank() }
     if (usable.isEmpty()) return emptyList()
-    val heights = usable.map { it.height }.sorted()
-    val tolerance = max(2f, heights[heights.size / 2] * 0.55f)
-    val sorted = usable.sortedWith(compareBy({ it.bottom }, { it.left }))
+    val fonts = usable.map { it.fontSize }.sorted()
+    val tolerance = max(2f, fonts[fonts.size / 2] * 0.45f)
+    val sorted = usable.sortedWith(compareBy({ lineAnchor(it) }, { it.left }))
     val clusters = mutableListOf<MutableList<TextRun>>()
     val baselines = mutableListOf<Float>()
     for (run in sorted) {
         var best = -1
         var bestDistance = Float.MAX_VALUE
+        val anchor = lineAnchor(run)
         for (index in clusters.indices) {
-            val distance = abs(run.bottom - baselines[index])
+            val distance = abs(anchor - baselines[index])
             if (distance <= tolerance && distance < bestDistance) {
                 best = index
                 bestDistance = distance
@@ -55,10 +56,10 @@ internal fun groupLines(runs: List<TextRun>, pageIndex: Int, pageWidth: Float): 
         }
         if (best < 0) {
             clusters.add(mutableListOf(run))
-            baselines.add(run.bottom)
+            baselines.add(anchor)
         } else {
             clusters[best].add(run)
-            baselines[best] = clusters[best].sumOf { it.bottom.toDouble() }.toFloat() / clusters[best].size
+            baselines[best] = clusters[best].map { lineAnchor(it) }.average().toFloat()
         }
     }
     return clusters
@@ -99,11 +100,28 @@ internal fun splitColumnGaps(runs: List<TextRun>, pageWidth: Float): List<List<T
     return groups
 }
 
+internal fun lineAnchor(run: TextRun): Float = run.top + run.fontSize * 0.8f
+
 internal fun joinRuns(runs: List<TextRun>): Joined {
     val sorted = runs.sortedBy { it.left }
-    val widths = sorted.map { it.width / it.text.length.coerceAtLeast(1) }.filter { it > 0.2f }.sorted()
-    val medianChar = if (widths.isEmpty()) 6f else widths[widths.size / 2]
-    val spaceAt = max(0.8f, medianChar * 0.32f)
+    val inferred = assembleRuns(sorted, inferGaps = true, honorMarks = true)
+    if (!mostlyLetterFragments(inferred.text)) return inferred
+    return assembleRuns(sorted, inferGaps = false, honorMarks = false)
+}
+
+private fun assembleRuns(sorted: List<TextRun>, inferGaps: Boolean, honorMarks: Boolean): Joined {
+    val em = sorted.map { it.fontSize }.sorted().let { fonts -> if (fonts.isEmpty()) 12f else fonts[fonts.size / 2] }
+    val gaps = buildList {
+        var previous: TextRun? = null
+        for (run in sorted) {
+            val prior = previous
+            if (prior != null && !run.spaceBefore) add(run.left - prior.right)
+            previous = run
+        }
+    }
+    val letterGaps = gaps.filter { it in 0f..(em * 0.2f) }
+    val medianLetter = letterGaps.sorted().let { values -> if (values.isEmpty()) 0f else values[values.size / 2] }
+    val threshold = max(em * 0.27f, if (medianLetter > 0f) medianLetter * 2.2f else em * 0.27f)
     val builder = StringBuilder()
     val pieces = mutableListOf<Piece>()
     var previous: TextRun? = null
@@ -111,11 +129,23 @@ internal fun joinRuns(runs: List<TextRun>): Joined {
         val piece = run.text.trim()
         if (piece.isEmpty()) continue
         val prior = previous
-        if (prior != null && run.left - prior.right > spaceAt) builder.append(' ')
+        val marked = honorMarks && run.spaceBefore
+        if (prior != null && (marked || (inferGaps && run.left - prior.right > threshold))) {
+            builder.append(' ')
+        }
         val start = builder.length
         builder.append(piece)
         pieces += Piece(run, start, builder.length)
         previous = run
     }
     return Joined(builder.toString(), pieces)
+}
+
+private fun mostlyLetterFragments(text: String): Boolean {
+    val tokens = text.split(' ').filter { token -> token.any { it.isLetter() } }
+    if (tokens.size < 5) return false
+    val letters = tokens.map { token -> token.count { it.isLetter() } }
+    val short = letters.count { it <= 2 }
+    val average = letters.sum().toFloat() / letters.size
+    return short * 10 >= tokens.size * 7 && average <= 2f
 }
