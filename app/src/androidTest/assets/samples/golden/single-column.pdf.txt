@@ -1,0 +1,1 @@
+The quick brown fox jumps over the lazy dog. A second sentence stays in the same paragraph when the line is full.

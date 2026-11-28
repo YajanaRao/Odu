@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Odu</string>
+    <string name="open_link">Open link</string>
+    <string name="pdf_link">PDF link</string>
+    <string name="choose_pdf">Choose a PDF</string>
+    <string name="recent">Recent</string>
+    <string name="recent_empty">PDFs you open will show up here.</string>
+    <string name="remove">Remove</string>
+    <string name="back">Back</string>
+    <string name="reading_options">Reading options</string>
+    <string name="reflow">Reflow</string>
+    <string name="original_page">Page</string>
+    <string name="smaller_text">Smaller text</string>
+    <string name="larger_text">Larger text</string>
+    <string name="theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_sepia">Sepia</string>
+    <string name="preparing">Preparing the PDF…</string>
+    <string name="reading_text">Reading text, page %1$d of %2$d</string>
+    <string name="no_text">This PDF has no extractable text. The original pages are still here.</string>
+    <string name="show_pages">Show pages</string>
+    <string name="page_of">Page %1$d of %2$d</string>
+    <string name="page_image">Page %1$d of %2$d</string>
+</resources>

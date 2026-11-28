@@ -1,0 +1,54 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 6 0 R /MarkInfo << /Marked true >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /StructParents 0 >>
+endobj
+4 0 obj
+<< /Length 168 >>
+stream
+BT
+/P <</MCID 0>> BDC /F1 12 Tf 1 0 0 1 72 720 Tm (Tagged body comes first on the page.) Tj EMC
+/H1 <</MCID 1>> BDC /F1 18 Tf 1 0 0 1 72 640 Tm (Tagged title) Tj EMC
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>
+endobj
+6 0 obj
+<< /Type /StructTreeRoot /K 7 0 R /ParentTree 10 0 R >>
+endobj
+7 0 obj
+<< /Type /StructElem /S /Document /P 6 0 R /K [8 0 R 9 0 R] >>
+endobj
+8 0 obj
+<< /Type /StructElem /S /H1 /P 7 0 R /Pg 3 0 R /K 1 >>
+endobj
+9 0 obj
+<< /Type /StructElem /S /P /P 7 0 R /Pg 3 0 R /K 0 >>
+endobj
+10 0 obj
+<< /Nums [0 [9 0 R 8 0 R]] >>
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000009 00000 n 
+0000000109 00000 n 
+0000000166 00000 n 
+0000000309 00000 n 
+0000000528 00000 n 
+0000000600 00000 n 
+0000000671 00000 n 
+0000000749 00000 n 
+0000000819 00000 n 
+0000000888 00000 n 
+trailer<</Size 11/Root 1 0 R>>
+startxref
+934
+%%EOF

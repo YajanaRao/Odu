@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install SDK packages
+        run: |
+          sdkmanager --install "platforms;android-37.1" "build-tools;36.0.0" "build-tools;37.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          yes | sdkmanager --licenses >/dev/null || true
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Unit tests and debug APK
+        run: ./gradlew :reflow:test :app:assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v7
+        if: success()
+        with:
+          name: odu-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Enable KVM
+        run: |
+          ls -l /dev/kvm
+          sudo chmod 666 /dev/kvm
+          test -w /dev/kvm
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install SDK packages
+        run: |
+          sdkmanager --install "platforms;android-37.1" "build-tools;36.0.0" "build-tools;37.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          yes | sdkmanager --licenses >/dev/null || true
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Run reflow checks on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
+          script: |
+            ./gradlew :app:connectedDebugAndroidTest --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
+            mkdir -p reflow-output
+            adb shell run-as com.yajana.odu ls -l files
+            mkdir -p icon-output
+            adb exec-out run-as com.yajana.odu cat files/reflow-no-spaces.png > reflow-output/reflow-no-spaces.png
+            adb exec-out run-as com.yajana.odu cat files/reflow-broker.png > reflow-output/reflow-broker.png
+            adb exec-out run-as com.yajana.odu cat files/reflow-spacing.png > reflow-output/reflow-spacing.png
+            adb exec-out run-as com.yajana.odu cat files/icon-preview.png > icon-output/icon-preview.png
+            python3 -c 'import pathlib; paths=["reflow-output/reflow-no-spaces.png","reflow-output/reflow-broker.png","reflow-output/reflow-spacing.png","icon-output/icon-preview.png"]; bad=[path for path in paths if not pathlib.Path(path).read_bytes().startswith(b"\x89PNG")]; assert not bad, bad'
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: odu-reflow-screenshots
+          path: reflow-output/**/*.png
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: odu-icon-preview
+          path: icon-output/icon-preview.png
+          if-no-files-found: warn
