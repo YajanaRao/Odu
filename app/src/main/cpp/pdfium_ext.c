@@ -346,7 +346,7 @@ JNIEXPORT jfloatArray JNICALL Java_com_yajana_odu_pdf_PdfNative_objects(JNIEnv *
         int type;
         if (object == NULL) continue;
         type = api.obj_type(object);
-        if (type != 1 && type != 3) continue;
+        if (type != 1 && type != 2 && type != 3) continue;
         if (!api.obj_bounds(object, &left, &bottom, &right, &top)) continue;
         values[written * 7] = (jfloat) type;
         values[written * 7 + 1] = (jfloat) object_mcid(object);

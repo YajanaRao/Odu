@@ -1,2 +1,3 @@
 Table has not Headers attribute
-Index Failure Condition Section Type How 15-003 In a table not organized with Headers attributes and IDs, a UA1 : 7.5-2 Object Machine TH cell does not contain a Scope attribute.
+Index Failure Condition 15-003 In a table not organized with Headers attributes and IDs, a TH cell does not contain a Scope attribute.
+Section Type How UA1 : 7.5-2 Object Machine

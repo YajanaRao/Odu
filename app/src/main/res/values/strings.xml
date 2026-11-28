@@ -14,6 +14,7 @@
     <string name="smaller_text">Smaller text</string>
     <string name="larger_text">Larger text</string>
     <string name="theme">Theme</string>
+    <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_sepia">Sepia</string>

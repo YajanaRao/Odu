@@ -284,6 +284,95 @@ class ReadingOrderTest {
         assertEquals(BlockStyle.Heading, blocks.first().style)
         assertEquals("Tagged body comes first in the file.", blocks[1].text)
     }
+
+    @Test
+    fun readsABrokerNoteColumnByColumn() {
+        val page = brokerNote()
+        val blocks = ReadingOrder.build(listOf(page))
+        val text = blocks.joinToString("\n") { it.text }
+
+        val left = text.indexOf("Discretionary programs remain under review, and the demand picture has not materially shifted since last quarter.")
+        val callout = text.indexOf("Pricing power held in the core book.")
+        val right = text.indexOf("What to watch next quarter: Whether North America growth persists.")
+        val sidebar = text.indexOf("A pause in North America would slow the quarter.")
+        assertTrue(left >= 0 && callout > left && right > callout && sidebar > right, text)
+        assertTrue(text.contains("Deal slippage is limited to two accounts."), text)
+        assertTrue(text.contains("The pace of hiring is steady."), text)
+        assertFalse(blocks.any { it.text.trim() == "•" || it.text.trim() == "-" })
+        val words = text.split(Regex("\\s+")).count { it.isNotBlank() }
+        val prose = blocks.count { it.style == BlockStyle.Body }.coerceAtLeast(1)
+        assertTrue(words / prose >= 6, "fragmented:\n$text")
+        val table = blocks.first { it.text.contains("Revenue") }
+        assertEquals(BlockStyle.Region, table.style)
+        assertTrue(table.text.contains("12.4") && table.text.contains("Bookings"))
+        assertTrue(ReflowCheck.conserves(listOf(page), blocks))
+    }
+
+    @Test
+    fun fallsBackWhenTagsReadAcrossColumns() {
+        val left = listOf(
+            run("Left column starts here and continues.", 40f, 100f, width = 200f).copy(mcid = 0),
+            run("Left column finishes the thought.", 40f, 122f, width = 190f).copy(mcid = 1),
+        )
+        val right = listOf(
+            run("Right column starts here instead.", 320f, 100f, width = 200f).copy(mcid = 2),
+            run("Right column finishes afterwards.", 320f, 122f, width = 200f).copy(mcid = 3),
+        )
+        val page = page(0, *(left + right).toTypedArray()).copy(
+            structure = StructureNode(
+                type = "Document",
+                children = listOf(0, 2, 1, 3).map { id -> StructureNode("P", mcids = listOf(id)) },
+            ),
+        )
+
+        val text = ReadingOrder.build(listOf(page)).joinToString(" ") { it.text }
+
+        assertTrue(text.indexOf("Left column starts") < text.indexOf("Right column starts"), text)
+        assertTrue(text.indexOf("Left column finishes") < text.indexOf("Right column starts"), text)
+    }
+}
+
+private fun brokerNote(): PageText {
+    val runs = mutableListOf<TextRun>()
+    runs += run("TCS company update", 36f, 28f, fontSize = 18f, width = 240f)
+    runs += run("Broker note", 36f, 54f, fontSize = 9f, width = 80f)
+    listOf(
+        "Discretionary programs remain" to 96f,
+        "under review, and the demand" to 112f,
+        "picture has not materially" to 128f,
+        "shifted since last quarter." to 144f,
+    ).forEach { (line, top) -> runs += run(line, 36f, top, width = 210f) }
+    runs += run("•", 44f, 188f, width = 10f)
+    runs += run("Pricing power held in the core book.", 60f, 188f, width = 180f)
+    runs += run("•", 44f, 208f, width = 10f)
+    runs += run("Deal slippage is limited to two accounts.", 60f, 208f, width = 190f)
+    listOf(
+        "What to watch next quarter:" to 98f,
+        "Whether North America growth" to 114f,
+        "persists. Demand without" to 130f,
+        "near-term value scrutiny." to 146f,
+        "The pace of hiring is steady." to 200f,
+        "Backlog covers two quarters." to 216f,
+    ).forEach { (line, top) -> runs += run(line, 280f, top, width = 190f) }
+    runs += run("Key risk", 500f, 98f, fontSize = 13f, width = 70f)
+    runs += run("A pause in North America", 500f, 120f, fontSize = 10f, width = 90f)
+    runs += run("would slow the quarter.", 500f, 136f, fontSize = 10f, width = 90f)
+    listOf(
+        Triple("Revenue", "12.4", "+8%"),
+        Triple("Margin", "24.1", "+1pt"),
+        Triple("Bookings", "9.8", "-3%"),
+    ).forEachIndexed { row, (name, value, change) ->
+        val top = 280f + row * 16f
+        runs += run(name, 40f, top, width = 70f)
+        runs += run(value, 150f, top, width = 36f)
+        runs += run(change, 230f, top, width = 36f)
+    }
+    return page(0, *runs.toTypedArray(), width = 612f, height = 792f).copy(
+        frames = listOf(
+            PageFrame(32f, 176f, 250f, 236f),
+            PageFrame(268f, 90f, 270f, 250f),
+        ),
+    )
 }
 
 private fun forumPage(): PageText {

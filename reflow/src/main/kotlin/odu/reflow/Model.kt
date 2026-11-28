@@ -37,6 +37,14 @@ data class PageLink(
     val targetPage: Int? = null,
 )
 
+/** A rule, border, or filled box from the page, in the same coordinates as text. */
+data class PageFrame(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+)
+
 data class StructureNode(
     val type: String,
     val alt: String? = null,
@@ -69,6 +77,7 @@ data class PageText(
     val images: List<PageImage> = emptyList(),
     val links: List<PageLink> = emptyList(),
     val structure: StructureNode? = null,
+    val frames: List<PageFrame> = emptyList(),
 )
 
 enum class BlockStyle {

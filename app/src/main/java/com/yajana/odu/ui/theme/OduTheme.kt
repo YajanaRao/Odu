@@ -1,6 +1,7 @@
 package com.yajana.odu.ui.theme
 
 import android.app.Activity
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -10,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.yajana.odu.data.ReaderTheme
+import com.yajana.odu.data.resolveReaderTheme
 
 private val Ink = Color(0xFF1F3A4D)
 private val Paper = Color(0xFFF7F5F2)
@@ -50,14 +52,15 @@ private val DarkColors = darkColorScheme(
 
 @Composable
 fun OduTheme(theme: ReaderTheme, content: @Composable () -> Unit) {
-    val colors = when (theme) {
-        ReaderTheme.Light -> LightColors
+    val resolved = resolveReaderTheme(theme, isSystemInDarkTheme())
+    val colors = when (resolved) {
+        ReaderTheme.Light, ReaderTheme.System -> LightColors
         ReaderTheme.Sepia -> SepiaColors
         ReaderTheme.Dark -> DarkColors
     }
     val view = LocalView.current
     if (!view.isInEditMode) {
-        val lightBars = theme != ReaderTheme.Dark
+        val lightBars = resolved != ReaderTheme.Dark
         val activity = view.context as? Activity
         if (activity != null) {
             SideEffect {

@@ -13,6 +13,8 @@ These files are opened by the instrumented tests. The app does not ship them.
 | `two-column.pdf` | Left column before the right column |
 | `rich.pdf` | A repeated header, an image, a URI link, an internal link, and a small grid |
 | `tagged.pdf` | A tagged page whose heading is below the paragraph on the page |
+| `broker-chromium.pdf` | A company note printed by headless Chromium from `tools/broker-note.html` |
+| `broker-writer.pdf` | The same note exported by LibreOffice Writer from `tools/broker-note-writer.html` |
 
 ## veraPDF corpus
 

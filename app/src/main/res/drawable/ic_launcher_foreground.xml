@@ -4,13 +4,24 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Open page. The right-hand stroke is a simple nod to ಓ. -->
     <path
-        android:fillColor="#F4EFE6"
-        android:pathData="M30,34h20c4,0 8,2 8,2s4,-2 8,-2h20v40h-20c-4,0 -8,2 -8,2s-4,-2 -8,-2h-20z" />
+        android:fillColor="#F7F5F2"
+        android:pathData="M30,32h20c3.2,0 6.2,1.4 8,3.2c1.8,-1.8 4.8,-3.2 8,-3.2h20v42h-20c-3.2,0 -6.2,1.4 -8,3.2c-1.8,-1.8 -4.8,-3.2 -8,-3.2h-20z" />
     <path
         android:fillColor="#1F3A4D"
-        android:pathData="M57,38h2v36h-2z" />
+        android:pathData="M57,34h2v40h-2z" />
     <path
         android:fillColor="#C4B49A"
-        android:pathData="M36,46h14v2h-14zM36,52h14v2h-14zM36,58h10v2h-10zM66,46h14v2h-14zM66,52h14v2h-14zM66,58h10v2h-10z" />
+        android:pathData="M36,44h14v1.6h-14zM36,50h14v1.6h-14zM36,56h10v1.6h-10z" />
+    <path
+        android:fillColor="#1F3A4D"
+        android:fillType="evenOdd"
+        android:pathData="M73,42a8,8 0 1 0 0.01,0M73,45.6a4.4,4.4 0 1 1 -0.01,0" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#1F3A4D"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:pathData="M79,39C83,37 87,41 85,45" />
 </vector>

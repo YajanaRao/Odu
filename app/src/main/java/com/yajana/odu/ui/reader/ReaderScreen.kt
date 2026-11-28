@@ -197,6 +197,7 @@ private fun ReadingMenu(
             }
         }
         HorizontalDivider()
+        ThemeRow(stringResource(R.string.theme_system), theme == ReaderTheme.System) { onTheme(ReaderTheme.System) }
         ThemeRow(stringResource(R.string.theme_light), theme == ReaderTheme.Light) { onTheme(ReaderTheme.Light) }
         ThemeRow(stringResource(R.string.theme_dark), theme == ReaderTheme.Dark) { onTheme(ReaderTheme.Dark) }
         ThemeRow(stringResource(R.string.theme_sepia), theme == ReaderTheme.Sepia) { onTheme(ReaderTheme.Sepia) }

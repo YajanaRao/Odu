@@ -7,6 +7,7 @@ import java.io.File
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import odu.reflow.PageFrame
 import odu.reflow.PageLink
 import odu.reflow.PageText
 import odu.reflow.TextRun
@@ -36,10 +37,15 @@ object PdfTexts {
                     val box = topLeft(mark.left, mark.bottom, mark.right, mark.top, page)
                     mark.copy(left = box.left, top = box.top, right = box.right, bottom = box.bottom)
                 }
+                val frames = native.frames.map { frame ->
+                    val box = topLeft(frame.left, frame.bottom, frame.right, frame.top, page)
+                    PageFrame(box.left, box.top, box.right, box.bottom)
+                }
                 page.copy(
                     runs = page.runs.map { run -> run.copy(mcid = mcidFor(run, marks)) },
                     images = convertedImages,
                     structure = native.structure,
+                    frames = frames,
                 )
             }
         }

@@ -43,7 +43,7 @@ data class ReaderUiState(
     val extractTotal: Int = 0,
     val error: String? = null,
     val fontScale: Float = 1f,
-    val theme: ReaderTheme = ReaderTheme.Light,
+    val theme: ReaderTheme = ReaderTheme.System,
 )
 
 class ReaderViewModel(

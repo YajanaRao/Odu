@@ -24,11 +24,11 @@ private fun walk(
 ) {
     val mcids = descendantMcids(node)
     when (node.type) {
-        "Table" -> regionFrom(page, take(page, mcids, used))?.let { blocks += it }
+        "Table" -> blocks += tableBlocks(page, take(page, mcids, used))
         "Figure" -> figureFrom(page, take(page, mcids, used), node, usedImages)?.let { blocks += it }
         else -> {
             if (node.children.isEmpty()) {
-                leaf(page, take(page, mcids, used), node.type)?.let { blocks += it }
+                blocks += leaf(page, take(page, mcids, used), node.type)
             } else {
                 node.children.forEach { walk(it, page, used, usedImages, blocks) }
             }
@@ -48,11 +48,34 @@ private fun take(page: PageText, mcids: Set<Int>, used: MutableSet<TextRun>): Li
     return runs
 }
 
-private fun leaf(page: PageText, runs: List<TextRun>, type: String): ReadingBlock? {
-    if (runs.isEmpty()) return null
-    val style = if (isHeading(type)) BlockStyle.Heading else BlockStyle.Body
-    val level = if (!isHeading(type)) 0 else type.removePrefix("H").toIntOrNull()?.coerceIn(1, 6) ?: 1
-    return textBlock(page, runs, style, level)
+private fun leaf(page: PageText, runs: List<TextRun>, type: String): List<ReadingBlock> {
+    if (runs.isEmpty()) return emptyList()
+    if (isHeading(type)) {
+        val level = type.removePrefix("H").toIntOrNull()?.coerceIn(1, 6) ?: 1
+        return listOfNotNull(textBlock(page, runs, BlockStyle.Heading, level))
+    }
+    val pieces = arrange(runs, page.frames, emptyList()).filterIsInstance<FlowItem.Words>()
+    if (pieces.size <= 1) return listOfNotNull(textBlock(page, runs, BlockStyle.Body, 0))
+    val bodySize = bodyFontSize(pieces.flatMap { groupLines(it.runs, page.pageIndex, page.width) })
+    return pieces.flatMap { paragraphsIn(it.runs, page, bodySize) }
+}
+
+private fun tableBlocks(page: PageText, runs: List<TextRun>): List<ReadingBlock> {
+    if (runs.isEmpty()) return emptyList()
+    val pieces = promoteGrids(arrange(runs, page.frames, emptyList()), page.pageIndex)
+    val prose = pieces.filterIsInstance<FlowItem.Words>().any { item ->
+        item.runs.joinToString(" ") { it.text.trim() }.length > 40
+    }
+    if (pieces.size >= 2 && prose) {
+        val bodySize = bodyFontSize(pieces.filterIsInstance<FlowItem.Words>().flatMap { groupLines(it.runs, page.pageIndex, page.width) })
+        return pieces.flatMap { item ->
+            when (item) {
+                is FlowItem.Fixed -> listOf(item.block)
+                is FlowItem.Words -> paragraphsIn(item.runs, page, bodySize)
+            }
+        }
+    }
+    return listOfNotNull(regionFrom(page, runs))
 }
 
 private fun regionFrom(page: PageText, runs: List<TextRun>): ReadingBlock? {
@@ -110,8 +133,9 @@ private fun textBlock(page: PageText, runs: List<TextRun>, style: BlockStyle, le
 }
 
 private fun prose(page: PageText, runs: List<TextRun>): List<ReadingBlock> {
-    val lines = groupLines(runs, page.pageIndex, page.width)
-    return buildParagraphs(orderPage(lines, page.width))
+    val pieces = arrange(runs, page.frames, emptyList()).filterIsInstance<FlowItem.Words>()
+    val bodySize = bodyFontSize(pieces.flatMap { groupLines(it.runs, page.pageIndex, page.width) })
+    return pieces.flatMap { paragraphsIn(it.runs, page, bodySize) }
 }
 
 private fun imageBlock(pageIndex: Int, image: PageImage): ReadingBlock {

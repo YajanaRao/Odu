@@ -79,12 +79,22 @@ jobs:
             ./gradlew :app:connectedDebugAndroidTest --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
             mkdir -p reflow-output
             adb shell run-as com.yajana.odu ls -l files
+            mkdir -p icon-output
             adb exec-out run-as com.yajana.odu cat files/reflow-no-spaces.png > reflow-output/reflow-no-spaces.png
-            python3 -c 'import pathlib; data = pathlib.Path("reflow-output/reflow-no-spaces.png").read_bytes(); assert data.startswith(b"\x89PNG"), data[:80]'
+            adb exec-out run-as com.yajana.odu cat files/reflow-broker.png > reflow-output/reflow-broker.png
+            adb exec-out run-as com.yajana.odu cat files/icon-preview.png > icon-output/icon-preview.png
+            python3 -c 'import pathlib; paths=["reflow-output/reflow-no-spaces.png","reflow-output/reflow-broker.png","icon-output/icon-preview.png"]; bad=[path for path in paths if not pathlib.Path(path).read_bytes().startswith(b"\x89PNG")]; assert not bad, bad'
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: odu-reflow-screenshots
           path: reflow-output/**/*.png
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: odu-icon-preview
+          path: icon-output/icon-preview.png
           if-no-files-found: warn

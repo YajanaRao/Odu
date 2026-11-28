@@ -13,9 +13,17 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 enum class ReaderTheme {
+    System,
     Light,
     Dark,
     Sepia,
+}
+
+fun resolveReaderTheme(choice: ReaderTheme, systemDark: Boolean): ReaderTheme {
+    return when (choice) {
+        ReaderTheme.System -> if (systemDark) ReaderTheme.Dark else ReaderTheme.Light
+        ReaderTheme.Light, ReaderTheme.Dark, ReaderTheme.Sepia -> choice
+    }
 }
 
 enum class ViewMode {
@@ -35,7 +43,7 @@ data class DocumentRecord(
 )
 
 data class ReadingSettings(
-    val theme: ReaderTheme = ReaderTheme.Light,
+    val theme: ReaderTheme = ReaderTheme.System,
     val fontScale: Float = 1f,
 )
 
@@ -54,7 +62,7 @@ class Library(context: Context) {
 
     val settings: Flow<ReadingSettings> = store.data.map { prefs ->
         ReadingSettings(
-            theme = prefs[THEME]?.let { runCatching { ReaderTheme.valueOf(it) }.getOrNull() } ?: ReaderTheme.Light,
+            theme = prefs[THEME]?.let { runCatching { ReaderTheme.valueOf(it) }.getOrNull() } ?: ReaderTheme.System,
             fontScale = prefs[FONT_SCALE] ?: 1f,
         )
     }

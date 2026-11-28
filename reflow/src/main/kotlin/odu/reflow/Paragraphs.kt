@@ -6,9 +6,13 @@ import kotlin.math.min
 
 internal const val UNWRAP_FACTOR = 0.40f
 
-internal fun buildParagraphs(lines: List<PlacedLine>, links: List<PageLink> = emptyList()): List<ReadingBlock> {
+internal fun buildParagraphs(
+    lines: List<PlacedLine>,
+    links: List<PageLink> = emptyList(),
+    bodySize: Float? = null,
+): List<ReadingBlock> {
     if (lines.isEmpty()) return emptyList()
-    val bodySize = bodyFontSize(lines.map { it.line })
+    val bodySize = bodySize ?: bodyFontSize(lines.map { it.line })
     val medianWidth = median(lines.map { it.line.width })
     val words = Dehyphen.counts(lines.map { it.line })
     val groups = mutableListOf<MutableList<PlacedLine>>()
@@ -22,7 +26,8 @@ internal fun buildParagraphs(lines: List<PlacedLine>, links: List<PageLink> = em
         val currentIsHeading = current != null &&
             current.size == 1 &&
             isHeading(current.first().line, bodySize, current.first().columnRight)
-        if (current == null || previous == null || currentIsHeading || shouldBreak(previous, placed, medianWidth)) {
+        val bulletLead = previous != null && isBulletText(previous.line.text)
+        if (current == null || previous == null || currentIsHeading || (!bulletLead && shouldBreak(previous, placed, medianWidth))) {
             groups.add(mutableListOf(placed))
         } else {
             current.add(placed)
@@ -58,7 +63,7 @@ private fun toBlock(
     )
 }
 
-private fun bodyFontSize(lines: List<Line>): Float {
+internal fun bodyFontSize(lines: List<Line>): Float {
     val samples = lines.flatMap { line -> List(line.text.length.coerceIn(1, 80)) { line.fontSize } }
     if (samples.isEmpty()) return 12f
     return samples.sorted()[samples.size / 2]

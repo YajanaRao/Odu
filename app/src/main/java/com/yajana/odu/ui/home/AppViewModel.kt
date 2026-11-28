@@ -37,7 +37,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var handledIntent: String? = null
 
     val documents = library.documents.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val theme = library.settings.map { it.theme }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReaderTheme.Light)
+    val theme = library.settings.map { it.theme }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReaderTheme.System)
 
     private val _status = MutableStateFlow(HomeStatus())
     val status = _status.asStateFlow()

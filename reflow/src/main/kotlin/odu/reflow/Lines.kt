@@ -69,14 +69,22 @@ internal fun groupLines(runs: List<TextRun>, pageIndex: Int, pageWidth: Float): 
 
 internal fun splitColumnGaps(runs: List<TextRun>, pageWidth: Float): List<List<TextRun>> {
     val sorted = runs.sortedBy { it.left }
-    if (sorted.isEmpty()) return emptyList()
+    if (sorted.size < 2) return listOf(sorted)
+    val gaps = (1 until sorted.size).map { index -> sorted[index].left - sorted.subList(0, index).maxOf { it.right } }
+    val typical = gaps.filter { it > 0f }.sorted().let { values -> if (values.isEmpty()) 0f else values[values.size / 2] }
     val groups = mutableListOf<MutableList<TextRun>>()
     var current = mutableListOf(sorted.first())
     for (index in 1 until sorted.size) {
         val run = sorted[index]
         val gap = run.left - current.maxOf { it.right }
-        val gutter = max(pageWidth * 0.08f, run.fontSize * 3.2f)
-        if (gap > gutter) {
+        val leftChars = current.sumOf { it.text.length }
+        val rightChars = sorted.subList(index, sorted.size).sumOf { it.text.length }
+        val outlier = when {
+            gaps.size == 1 -> gap >= 16f
+            typical >= 14f -> gap >= typical * 0.65f
+            else -> gap >= max(typical * 2.6f, 18f)
+        }
+        if ((outlier || gap > pageWidth * 0.18f) && leftChars >= 8 && rightChars >= 8) {
             groups.add(current)
             current = mutableListOf(run)
         } else {

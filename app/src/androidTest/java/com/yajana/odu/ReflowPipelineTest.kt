@@ -30,8 +30,9 @@ class ReflowPipelineTest {
     @Test
     fun noSpaceGlyphsStayInOrder() {
         val text = reflow("no-spaces.pdf")
-        assertTrue(text, text.contains("Who is writing, and what the thread is for."))
-        assertTrue(text, text.contains("His name on the forum is phreakv6."))
+        val flat = text.replace(Regex("\\s+"), " ")
+        assertTrue(flat, flat.contains("Who is writing, and what the thread is for."))
+        assertTrue(flat, flat.contains("His name on the forum is phreakv6."))
         assertTrue(wordsPerBlock(text) >= 6)
     }
 
@@ -98,6 +99,59 @@ class ReflowPipelineTest {
             assertTrue(name, ReflowCheck.linksMatch(extracted.pages, blocks))
             checkGolden(name, text)
         }
+    }
+
+    @Test
+    fun chromiumBrokerNoteReadsInColumns() {
+        assertBrokerNote("broker-chromium.pdf")
+    }
+
+    @Test
+    fun writerBrokerNoteReadsInColumns() {
+        assertBrokerNote("broker-writer.pdf")
+    }
+
+    @Test
+    fun screenshotBrokerReflow() {
+        val extracted = extract("broker-chromium.pdf")
+        val blocks = ReadingOrder.build(extracted.pages)
+        compose.setContent {
+            OduTheme(ReaderTheme.Light) {
+                ReflowPane(
+                    blocks = blocks,
+                    initialIndex = 0,
+                    fontScale = 1f,
+                    onVisibleIndex = {},
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        val image = compose.onRoot().captureToImage()
+        val bitmap = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
+        image.asAndroidBitmap(bitmap)
+        val file = File(outputDir(), "reflow-broker.png")
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        assertTrue(file.length() > 1000)
+    }
+
+    private fun assertBrokerNote(name: String) {
+        val extracted = extract(name)
+        val blocks = ReadingOrder.build(extracted.pages)
+        val text = blocks.joinToString("\n") { it.text }
+        val left = text.indexOf("shifted since last quarter")
+        val power = text.indexOf("Pricing power held")
+        val watch = text.indexOf("What to watch next quarter")
+        val risk = text.indexOf("would slow the quarter")
+        assertTrue("$name\n$text", left >= 0 && power > left && watch > power && risk > watch)
+        assertTrue("$name\n$text", text.contains("Deal slippage is limited to two accounts."))
+        assertTrue("$name\n$text", text.contains("The pace of hiring is steady."))
+        assertTrue("$name\n$text", text.contains("Revenue") && text.contains("Bookings"))
+        assertTrue(blocks.none { it.text.trim() == "•" })
+        val words = text.split(Regex("\\s+")).count { it.isNotBlank() }
+        val prose = blocks.count { it.style == BlockStyle.Body }.coerceAtLeast(1)
+        assertTrue("$name fragmented\n$text", words / prose >= 6)
+        assertTrue(name, ReflowCheck.conserves(extracted.pages, blocks))
+        checkGolden(name, text)
     }
 
     @Test

@@ -14,33 +14,130 @@ object TaggedReadingOrder : ReadingOrderSource {
 object ReadingOrder {
     fun build(pages: List<PageText>): List<ReadingBlock> {
         val sorted = pages.sortedBy { it.pageIndex }
-        val tagged = sorted.any { it.structure?.usable() == true }
-        val blocks = if (!tagged) {
-            positionBuild(sorted)
-        } else {
-            sorted.flatMap { page -> taggedPage(page) ?: positionPage(page) }
+        val tagged = sorted.map { page ->
+            val blocks = taggedPage(page)
+            if (blocks != null && tagsReliable(page, blocks)) blocks else null
         }
-        return assignLinks(sorted, blocks)
+        val blocks = when {
+            tagged.all { it == null } -> positionBuild(sorted)
+            tagged.all { it != null } -> tagged.flatMap { it.orEmpty() }
+            else -> {
+                val geometric = positionBuild(sorted).groupBy { it.pageIndex }
+                sorted.zip(tagged).flatMap { (page, blocks) ->
+                    blocks ?: geometric[page.pageIndex].orEmpty()
+                }
+            }
+        }
+        return assignLinks(sorted, joinHyphenBreaks(blocks))
     }
+}
+
+internal fun tagsReliable(page: PageText, blocks: List<ReadingBlock>): Boolean {
+    val meaningful = page.runs.filter { it.text.isNotBlank() }
+    if (meaningful.isEmpty()) return true
+    val marked = meaningful.count { it.mcid >= 0 }
+    if (marked < meaningful.size * 0.6f) return false
+    val text = blocks.filter { it.style == BlockStyle.Body || it.style == BlockStyle.Heading }
+    val regions = arrange(meaningful, page.frames, emptyList()).filterIsInstance<FlowItem.Words>()
+    val narrow = regions.count { it.bounds.right - it.bounds.left < page.width * 0.62f }
+    val widest = text.maxOfOrNull { it.right - it.left } ?: 0f
+    if (narrow >= 2 && widest > page.width * 0.72f) return false
+    if (text.size < 4) return true
+    var sideBySide = 0
+    for (index in 1 until text.size) {
+        val previous = text[index - 1]
+        val next = text[index]
+        val overlap = minOf(previous.bottom, next.bottom) - maxOf(previous.top, next.top)
+        val apart = previous.right < next.left - 8f || next.right < previous.left - 8f
+        if (overlap > 2f && apart) sideBySide += 1
+    }
+    if (sideBySide >= text.size * 0.3f) return false
+    val short = text.count { block -> block.text.split(Regex("\\s+")).count { it.isNotBlank() } <= 3 }
+    if (text.size >= 8 && short >= text.size * 0.7f) return false
+    return true
 }
 
 private fun positionBuild(pages: List<PageText>): List<ReadingBlock> {
-    val tables = pages.associate { it.pageIndex to findTables(it.runs) }
-    val grouped = pages.map { page ->
-        val consumed = tables.getValue(page.pageIndex).flatMap { it.runs }.toSet()
-        val prose = page.runs.filter { it !in consumed }
-        page to groupLines(prose, page.pageIndex, page.width)
-    }
-    val kept = dropMarginLines(grouped)
-    val prose = buildParagraphs(kept.flatMap { (page, lines) -> orderPage(lines, page.width) })
-    val extras = pages.flatMap { page ->
-        tables.getValue(page.pageIndex).map { regionBlock(page.pageIndex, it) } +
-            page.images.map { imageBlock(page.pageIndex, it) }
-    }
-    return (prose + extras).sortedWith(compareBy({ it.pageIndex }, { it.top }, { it.left }))
+    val kept = dropMarginLines(pages.map { page -> page to readingLines(page) })
+    val keptRuns = kept.associate { (page, lines) -> page.pageIndex to lines.flatMap { it.runs }.toSet() }
+    return pages.flatMap { page -> blocksForPage(page, keptRuns[page.pageIndex].orEmpty()) }
 }
 
-private fun positionPage(page: PageText): List<ReadingBlock> = positionBuild(listOf(page))
+private fun blocksForPage(page: PageText, kept: Set<TextRun>): List<ReadingBlock> {
+    val tables = findTables(page.runs)
+    val tableRuns = tables.flatMap { it.runs }.toSet()
+    val prose = page.runs.filter { it in kept && it !in tableRuns && it.text.isNotBlank() }
+    val fixed = tables.map { regionBlock(page.pageIndex, it) } + page.images.map { imageBlock(page.pageIndex, it) }
+    val bodySize = bodyFontSize(readingLines(page))
+    return promoteGrids(arrange(prose, page.frames, fixed), page.pageIndex).flatMap { item ->
+        when (item) {
+            is FlowItem.Fixed -> listOf(item.block)
+            is FlowItem.Words -> paragraphsIn(item.runs, page, bodySize)
+        }
+    }
+}
+
+internal fun paragraphsIn(runs: List<TextRun>, page: PageText, bodySize: Float): List<ReadingBlock> {
+    if (runs.isEmpty()) return emptyList()
+    val lines = attachBulletLines(groupLines(runs, page.pageIndex, page.width))
+    if (lines.isEmpty()) return emptyList()
+    val edge = lines.maxOf { it.right }
+    val placed = lines.sortedBy { it.top }.map { PlacedLine(it, edge) }
+    return buildParagraphs(placed, bodySize = bodySize)
+}
+
+private fun attachBulletLines(lines: List<Line>): List<Line> {
+    val sorted = lines.sortedWith(compareBy({ it.top }, { it.left }))
+    val merged = mutableListOf<Line>()
+    var index = 0
+    while (index < sorted.size) {
+        val line = sorted[index]
+        val next = sorted.getOrNull(index + 1)
+        val close = next != null && next.top - line.bottom < line.fontSize * 1.4f && next.left + 2f >= line.left
+        if (next != null && isBulletText(line.text) && close) {
+            merged += Line(line.runs + next.runs, line.pageIndex)
+            index += 2
+        } else {
+            merged += line
+            index += 1
+        }
+    }
+    return merged
+}
+
+private fun joinHyphenBreaks(blocks: List<ReadingBlock>): List<ReadingBlock> {
+    if (blocks.size < 2) return blocks
+    val words = mutableMapOf<String, Int>()
+    for (block in blocks) {
+        for (word in block.text.split(Regex("\\s+"))) {
+            val token = word.trim { !it.isLetterOrDigit() && it != '-' }.lowercase()
+            if (token.isNotEmpty()) words[token] = (words[token] ?: 0) + 1
+        }
+    }
+    val joined = mutableListOf<ReadingBlock>()
+    for (block in blocks) {
+        val previous = joined.lastOrNull()
+        if (previous != null && previous.style == BlockStyle.Body && block.style == BlockStyle.Body &&
+            endsWithBreakHyphen(previous.text) && Dehyphen.dropBreakHyphen(previous.text, block.text, words)
+        ) {
+            joined[joined.lastIndex] = previous.copy(text = stitch(previous.text, block.text))
+        } else {
+            joined += block
+        }
+    }
+    return joined
+}
+
+private fun endsWithBreakHyphen(text: String): Boolean {
+    val last = text.trimEnd().lastOrNull() ?: return false
+    return last == '-' || last == '\u00AD'
+}
+
+private fun stitch(previous: String, next: String): String {
+    val base = previous.trimEnd()
+    val trimmed = if (base.endsWith('\u00AD')) base.dropLast(1) else base.dropLast(1)
+    return trimmed + next.trimStart()
+}
 
 private fun regionBlock(pageIndex: Int, region: TableRegion): ReadingBlock {
     return ReadingBlock(

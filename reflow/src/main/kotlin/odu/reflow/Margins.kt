@@ -17,7 +17,7 @@ internal fun dropMarginLines(pages: List<Pair<PageText, List<Line>>>): List<Pair
 }
 
 internal fun removedMarginCharacters(pages: List<PageText>): Map<Char, Int> {
-    val grouped = pages.map { page -> page to groupLines(page.runs, page.pageIndex, page.width) }
+    val grouped = pages.map { page -> page to readingLines(page) }
     val repeated = repeatedKeys(grouped)
     val bag = mutableMapOf<Char, Int>()
     for ((page, lines) in grouped) {
