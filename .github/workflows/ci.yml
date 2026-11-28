@@ -78,8 +78,9 @@ jobs:
           script: |
             ./gradlew :app:connectedDebugAndroidTest --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
             mkdir -p reflow-output
+            adb shell run-as com.yajana.odu ls -l files
             adb exec-out run-as com.yajana.odu cat files/reflow-no-spaces.png > reflow-output/reflow-no-spaces.png
-            cmp -s <(printf '\x89PNG') <(head -c 4 reflow-output/reflow-no-spaces.png)
+            python3 -c 'import pathlib; data = pathlib.Path("reflow-output/reflow-no-spaces.png").read_bytes(); assert data.startswith(b"\x89PNG"), data[:80]'
 
       - uses: actions/upload-artifact@v7
         if: always()
