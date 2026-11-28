@@ -45,7 +45,7 @@ fun PagePane(
     initialPage: Int,
     onVisiblePage: (Int) -> Unit,
     jump: PageJump? = null,
-    onJumpConsumed: () -> Unit = {},
+    onJumpConsumed: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val start = initialPage.coerceIn(0, (images.pageCount - 1).coerceAtLeast(0))
@@ -58,8 +58,11 @@ fun PagePane(
     }
     LaunchedEffect(jump?.id) {
         val request = jump ?: return@LaunchedEffect
-        listState.scrollToItem(request.page.coerceIn(0, (images.pageCount - 1).coerceAtLeast(0)))
-        onJumpConsumed()
+        try {
+            listState.scrollToItem(request.page.coerceIn(0, (images.pageCount - 1).coerceAtLeast(0)))
+        } finally {
+            onJumpConsumed(request.id)
+        }
     }
     LazyColumn(
         state = listState,

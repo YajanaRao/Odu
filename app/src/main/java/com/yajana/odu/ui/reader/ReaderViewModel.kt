@@ -124,8 +124,8 @@ class ReaderViewModel(
         onPageVisible(page)
     }
 
-    fun consumePageJump() {
-        pageJump = null
+    fun consumePageJump(id: Long) {
+        if (pageJump?.id == id) pageJump = null
     }
 
     fun setFontScale(scale: Float) {

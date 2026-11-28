@@ -54,7 +54,7 @@ fun ReflowPane(
     pictures: Map<String, Bitmap> = emptyMap(),
     pageImages: PageImages? = null,
     jump: PageJump? = null,
-    onJumpConsumed: () -> Unit = {},
+    onJumpConsumed: (Long) -> Unit = {},
     onOpenImage: (String) -> Unit = {},
     onOpenUri: (String) -> Unit = {},
     onOpenPage: (Int) -> Unit = {},
@@ -72,9 +72,12 @@ fun ReflowPane(
     }
     LaunchedEffect(jump?.id) {
         val request = jump ?: return@LaunchedEffect
-        val index = blocks.indexOfFirst { it.pageIndex >= request.page }
-        if (index >= 0) listState.scrollToItem(index)
-        onJumpConsumed()
+        try {
+            val index = blocks.indexOfFirst { it.pageIndex >= request.page }
+            if (index >= 0) listState.scrollToItem(index)
+        } finally {
+            onJumpConsumed(request.id)
+        }
     }
     val body = bodyStyle(fontScale, spacing)
     val side = pageMargin(margin)
