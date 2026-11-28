@@ -24,6 +24,11 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,6 +124,12 @@ fun AaSheet(
 @Composable
 private fun FontSize(scale: Float, onFont: (Float) -> Unit) {
     val label = stringResource(R.string.font_size)
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val shown = dragging ?: scale
+    LaunchedEffect(scale) {
+        val held = dragging ?: return@LaunchedEffect
+        if (kotlin.math.abs(scale - held) < 0.001f) dragging = null
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -127,15 +138,22 @@ private fun FontSize(scale: Float, onFont: (Float) -> Unit) {
         ) {
             SectionLabel(label)
             Text(
-                text = stringResource(R.string.font_size_value, (scale * 100).roundToInt()),
+                text = stringResource(R.string.font_size_value, (shown * 100).roundToInt()),
                 style = MaterialTheme.typography.titleSmall,
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             AaMark(MaterialTheme.typography.labelLarge)
             Slider(
-                value = scale,
-                onValueChange = onFont,
+                value = shown,
+                onValueChange = {
+                    dragging = it
+                    onFont(it)
+                },
+                onValueChangeFinished = {
+                    val held = dragging ?: return@Slider
+                    if (kotlin.math.abs(scale - held) < 0.001f) dragging = null
+                },
                 valueRange = FontScaleRange,
                 steps = 7,
                 modifier = Modifier

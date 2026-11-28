@@ -172,7 +172,8 @@ private fun ReaderBody(
                     images = images,
                     initialPage = state.pageIndex,
                     onVisiblePage = viewModel::onPageVisible,
-                    jumpToPage = viewModel.jumpToPage,
+                    jump = viewModel.pageJump,
+                    onJumpConsumed = viewModel::consumePageJump,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -205,7 +206,8 @@ private fun ReaderBody(
                 onVisibleIndex = viewModel::onReflowVisible,
                 pictures = viewModel.pictures,
                 pageImages = viewModel.pages,
-                jumpToPage = viewModel.jumpToPage,
+                jump = viewModel.pageJump,
+                onJumpConsumed = viewModel::consumePageJump,
                 onOpenImage = onOpenImage,
                 onOpenUri = onOpenUri,
                 onOpenPage = viewModel::focusPage,

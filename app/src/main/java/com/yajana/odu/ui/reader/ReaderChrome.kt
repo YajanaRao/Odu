@@ -14,10 +14,14 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.mandatorySystemGestures
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -144,6 +148,9 @@ fun ReaderTopBar(title: String, onBack: () -> Unit, modifier: Modifier = Modifie
             titleContentColor = MaterialTheme.colorScheme.onSurface,
             navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
         ),
+        windowInsets = WindowInsets.statusBars
+            .union(WindowInsets.displayCutout)
+            .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
     )
 }
 
@@ -163,7 +170,7 @@ fun ReaderBottomBar(
     Surface(modifier = modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
         Column(
             modifier = Modifier
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
+                .windowInsetsPadding(bottomChromeInsets())
                 .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 8.dp),
         ) {
             Row(
@@ -213,7 +220,7 @@ fun ReadingLocation(pageIndex: Int, pageCount: Int, percent: Int, modifier: Modi
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier
-            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
+            .windowInsetsPadding(bottomChromeInsets())
             .padding(bottom = 12.dp)
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.82f), RoundedCornerShape(50))
             .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -244,6 +251,14 @@ fun TextSettingsButton(onClick: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurface,
         )
     }
+}
+
+@Composable
+private fun bottomChromeInsets(): WindowInsets {
+    return WindowInsets.navigationBars
+        .union(WindowInsets.displayCutout)
+        .union(WindowInsets.mandatorySystemGestures)
+        .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

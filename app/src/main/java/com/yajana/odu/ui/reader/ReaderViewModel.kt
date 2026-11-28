@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
@@ -69,8 +68,10 @@ class ReaderViewModel(
     var pictures by mutableStateOf<Map<String, Bitmap>>(emptyMap())
         private set
 
-    var jumpToPage by mutableIntStateOf(-1)
+    var pageJump by mutableStateOf<PageJump?>(null)
         private set
+
+    private var jumpSerial = 0L
 
     init {
         viewModelScope.launch {
@@ -119,8 +120,12 @@ class ReaderViewModel(
     }
 
     fun focusPage(page: Int) {
-        jumpToPage = page
+        pageJump = PageJump(page, ++jumpSerial)
         onPageVisible(page)
+    }
+
+    fun consumePageJump() {
+        pageJump = null
     }
 
     fun setFontScale(scale: Float) {
@@ -256,3 +261,5 @@ class ReaderViewModel(
         }
     }
 }
+
+data class PageJump(val page: Int, val id: Long)
