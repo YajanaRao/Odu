@@ -59,7 +59,7 @@ class ReadingUxTest {
             compose.onAllNodesWithText("TCS company update").fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithTag("cover-ready").fetchSemanticsNodes().size >= 2
+            compose.onAllNodesWithTag("cover-ready", useUnmergedTree = true).fetchSemanticsNodes().size >= 2
         }
         shot("ux-library")
 
