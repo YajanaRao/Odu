@@ -15,6 +15,9 @@ These files are opened by the instrumented tests. The app does not ship them.
 | `tagged.pdf` | A tagged page whose heading is below the paragraph on the page |
 | `broker-chromium.pdf` | A company note printed by headless Chromium from `tools/broker-note.html` |
 | `broker-writer.pdf` | The same note exported by LibreOffice Writer from `tools/broker-note-writer.html` |
+| `spacing-chromium.pdf` | Tracked heading and kerned body, printed by headless Chromium from `tools/spacing-note.html` |
+| `spacing-writer.pdf` | The same note exported by LibreOffice Writer |
+| `nospace-chromium.pdf` | Words placed with margins and no space characters, printed by headless Chromium from `tools/nospace-note.html` |
 
 ## veraPDF corpus
 

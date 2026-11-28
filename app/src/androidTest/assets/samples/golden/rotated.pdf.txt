@@ -2,7 +2,6 @@ Rotated text
 test
 t
 e
-t t s
-e s
+e t st s
 st te t
 Page 1

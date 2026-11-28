@@ -259,18 +259,7 @@ private fun rowsOf(runs: List<TextRun>): List<List<TextRun>> {
     return rows
 }
 
-private fun cellText(runs: List<TextRun>): String {
-    val sorted = runs.sortedBy { it.left }
-    val builder = StringBuilder()
-    var previous: TextRun? = null
-    for (run in sorted) {
-        val prior = previous
-        if (prior != null && run.left - prior.right > prior.fontSize * 0.34f) builder.append(' ')
-        builder.append(run.text.trim())
-        previous = run
-    }
-    return builder.toString()
-}
+private fun cellText(runs: List<TextRun>): String = joinRuns(runs).text
 
 private fun span(boxes: List<Bounds>): Float {
     return boxes.maxOf { it.bottom } - boxes.minOf { it.top }
