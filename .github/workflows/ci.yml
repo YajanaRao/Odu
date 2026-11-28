@@ -76,10 +76,10 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
           script: |
-            ./gradlew :app:connectedDebugAndroidTest --stacktrace
+            ./gradlew :app:connectedDebugAndroidTest --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
             mkdir -p reflow-output
             adb exec-out run-as com.yajana.odu cat files/reflow-no-spaces.png > reflow-output/reflow-no-spaces.png
-            test -s reflow-output/reflow-no-spaces.png
+            cmp -s <(printf '\x89PNG') <(head -c 4 reflow-output/reflow-no-spaces.png)
 
       - uses: actions/upload-artifact@v7
         if: always()
