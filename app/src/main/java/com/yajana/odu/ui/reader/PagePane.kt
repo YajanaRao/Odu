@@ -56,6 +56,9 @@ fun PagePane(
             .drop(1)
             .collect(onVisiblePage)
     }
+    LaunchedEffect(Unit) {
+        if (listState.firstVisibleItemIndex != start) listState.scrollToItem(start)
+    }
     LaunchedEffect(jump?.id) {
         val request = jump ?: return@LaunchedEffect
         try {
