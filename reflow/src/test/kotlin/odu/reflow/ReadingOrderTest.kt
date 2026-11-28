@@ -134,6 +134,40 @@ class ReadingOrderTest {
     }
 
     @Test
+    fun keepsWideWordSpacingInsideOneLine() {
+        val page = page(
+            0,
+            run("Who", 48f, 140f, width = 36f),
+            run("is", 100f, 140f, width = 16f),
+            run("writing,", 132f, 140f, width = 70f),
+            run("and", 220f, 140f, width = 32f),
+            run("what", 268f, 140f, width = 40f),
+            run("the", 324f, 140f, width = 28f),
+            run("thread", 368f, 140f, width = 52f),
+            run("is", 436f, 140f, width = 16f),
+            run("for.", 468f, 140f, width = 28f),
+        )
+
+        assertEquals(
+            "Who is writing, and what the thread is for.",
+            ReadingOrder.build(listOf(page)).joinToString(" ") { it.text },
+        )
+    }
+
+    @Test
+    fun doesNotJoinAHyphenAcrossColumns() {
+        val page = page(
+            0,
+            run("The commit-", 40f, 140f, width = 180f),
+            run("tee starts the right column.", 320f, 140f, width = 200f),
+        )
+
+        val text = ReadingOrder.build(listOf(page)).map { it.text }
+
+        assertEquals(listOf("The commit-", "tee starts the right column."), text)
+    }
+
+    @Test
     fun joinsAHyphenThatCrossesAPage() {
         val first = page(0, run("The commit-", 48f, 760f, width = 200f))
         val second = page(1, run("tee continued.", 48f, 140f, width = 210f))

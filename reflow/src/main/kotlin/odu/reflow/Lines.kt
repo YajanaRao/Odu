@@ -71,7 +71,10 @@ internal fun splitColumnGaps(runs: List<TextRun>, pageWidth: Float): List<List<T
     val sorted = runs.sortedBy { it.left }
     if (sorted.size < 2) return listOf(sorted)
     val gaps = (1 until sorted.size).map { index -> sorted[index].left - sorted.subList(0, index).maxOf { it.right } }
-    val typical = gaps.filter { it > 0f }.sorted().let { values -> if (values.isEmpty()) 0f else values[values.size / 2] }
+    val wordGaps = gaps.filter { it >= 3f }
+    val typical = (if (wordGaps.isNotEmpty()) wordGaps else gaps.filter { it > 0f })
+        .sorted()
+        .let { values -> if (values.isEmpty()) 0f else values[values.size / 2] }
     val groups = mutableListOf<MutableList<TextRun>>()
     var current = mutableListOf(sorted.first())
     for (index in 1 until sorted.size) {
@@ -79,10 +82,11 @@ internal fun splitColumnGaps(runs: List<TextRun>, pageWidth: Float): List<List<T
         val gap = run.left - current.maxOf { it.right }
         val leftChars = current.sumOf { it.text.length }
         val rightChars = sorted.subList(index, sorted.size).sumOf { it.text.length }
-        val outlier = when {
-            gaps.size == 1 -> gap >= 16f
-            typical >= 14f -> gap >= typical * 0.65f
-            else -> gap >= max(typical * 2.6f, 18f)
+        val phrases = current.last().text.length >= 8 && run.text.length >= 8
+        val outlier = if (typical < 14f) {
+            gap >= max(typical * 2.6f, 18f)
+        } else {
+            gap >= 16f && phrases
         }
         if ((outlier || gap > pageWidth * 0.18f) && leftChars >= 8 && rightChars >= 8) {
             groups.add(current)

@@ -117,7 +117,7 @@ private fun divide(items: List<FlowItem>, frames: List<PageFrame>, depth: Int): 
 }
 
 private fun chooseGap(items: List<FlowItem>, frames: List<PageFrame>): Gap? {
-    val boxes = items.map { it.bounds }.filter { it.right > it.left && it.bottom > it.top }
+    val boxes = gapBoxes(items)
     if (boxes.size < 2) return null
     val horizontal = widestEmpty(boxes, horizontal = true)?.takeIf { it.size >= HORIZONTAL_GAP }
     val vertical = widestEmpty(boxes, horizontal = false)?.takeIf { verticalOk(boxes, it, frames) }
@@ -174,15 +174,34 @@ private fun verticalOk(boxes: List<Bounds>, gap: Gap, frames: List<PageFrame>): 
 private fun partition(items: List<FlowItem>, gap: Gap): Pair<List<FlowItem>, List<FlowItem>> {
     val before = mutableListOf<FlowItem>()
     val after = mutableListOf<FlowItem>()
+    val middle = (gap.start + gap.end) / 2f
     for (item in items) {
-        val center = if (gap.horizontal) {
-            (item.bounds.top + item.bounds.bottom) / 2f
-        } else {
-            (item.bounds.left + item.bounds.right) / 2f
+        when (item) {
+            is FlowItem.Fixed -> if (center(item.bounds, gap.horizontal) <= middle) before += item else after += item
+            is FlowItem.Words -> {
+                val (first, second) = item.runs.partition { run ->
+                    val value = if (gap.horizontal) run.centerY else run.centerX
+                    value <= middle
+                }
+                if (first.isNotEmpty()) before += FlowItem.Words(first)
+                if (second.isNotEmpty()) after += FlowItem.Words(second)
+            }
         }
-        if (center <= (gap.start + gap.end) / 2f) before += item else after += item
     }
     return before to after
+}
+
+private fun gapBoxes(items: List<FlowItem>): List<Bounds> {
+    return items.flatMap { item ->
+        when (item) {
+            is FlowItem.Words -> item.runs.map { Bounds(it.left, it.top, it.right, it.bottom) }
+            is FlowItem.Fixed -> listOf(item.bounds)
+        }
+    }.filter { it.right > it.left && it.bottom > it.top }
+}
+
+private fun center(bounds: Bounds, horizontal: Boolean): Float {
+    return if (horizontal) (bounds.top + bounds.bottom) / 2f else (bounds.left + bounds.right) / 2f
 }
 
 private fun collapse(items: List<FlowItem>): List<FlowItem> {

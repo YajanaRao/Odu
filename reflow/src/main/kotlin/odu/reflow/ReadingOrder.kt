@@ -117,15 +117,38 @@ private fun joinHyphenBreaks(blocks: List<ReadingBlock>): List<ReadingBlock> {
     val joined = mutableListOf<ReadingBlock>()
     for (block in blocks) {
         val previous = joined.lastOrNull()
-        if (previous != null && previous.style == BlockStyle.Body && block.style == BlockStyle.Body &&
-            endsWithBreakHyphen(previous.text) && Dehyphen.dropBreakHyphen(previous.text, block.text, words)
+        if (previous != null && continuesHyphen(previous, block) &&
+            Dehyphen.dropBreakHyphen(previous.text, block.text, words)
         ) {
-            joined[joined.lastIndex] = previous.copy(text = stitch(previous.text, block.text))
+            val samePage = previous.pageIndex == block.pageIndex
+            joined[joined.lastIndex] = previous.copy(
+                text = stitch(previous.text, block.text),
+                left = minOf(previous.left, block.left),
+                right = maxOf(previous.right, block.right),
+                top = if (samePage) minOf(previous.top, block.top) else previous.top,
+                bottom = if (samePage) maxOf(previous.bottom, block.bottom) else previous.bottom,
+            )
         } else {
             joined += block
         }
     }
     return joined
+}
+
+private fun continuesHyphen(previous: ReadingBlock, next: ReadingBlock): Boolean {
+    if (previous.style != BlockStyle.Body || next.style != BlockStyle.Body) return false
+    if (!endsWithBreakHyphen(previous.text) || !sharesColumn(previous, next)) return false
+    if (previous.pageIndex == next.pageIndex) {
+        val gap = next.top - previous.bottom
+        return gap < 40f && next.top + 8f >= previous.top
+    }
+    return next.pageIndex == previous.pageIndex + 1
+}
+
+private fun sharesColumn(previous: ReadingBlock, next: ReadingBlock): Boolean {
+    val overlap = minOf(previous.right, next.right) - maxOf(previous.left, next.left)
+    val narrower = minOf(previous.right - previous.left, next.right - next.left).coerceAtLeast(1f)
+    return overlap > narrower * 0.35f
 }
 
 private fun endsWithBreakHyphen(text: String): Boolean {
