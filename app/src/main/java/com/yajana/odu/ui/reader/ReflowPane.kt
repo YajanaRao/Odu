@@ -1,8 +1,13 @@
 package com.yajana.odu.ui.reader
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -11,17 +16,28 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yajana.odu.pdf.PageImages
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import odu.reflow.BlockStyle
 import odu.reflow.ReadingBlock
+import odu.reflow.TextLink
 
 @Composable
 fun ReflowPane(
@@ -29,6 +45,12 @@ fun ReflowPane(
     initialIndex: Int,
     fontScale: Float,
     onVisibleIndex: (Int) -> Unit,
+    pictures: Map<String, Bitmap> = emptyMap(),
+    pageImages: PageImages? = null,
+    jumpToPage: Int = -1,
+    onOpenImage: (String) -> Unit = {},
+    onOpenUri: (String) -> Unit = {},
+    onOpenPage: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val start = initialIndex.coerceIn(0, (blocks.size - 1).coerceAtLeast(0))
@@ -39,6 +61,11 @@ fun ReflowPane(
             .drop(1)
             .collect(onVisibleIndex)
     }
+    LaunchedEffect(jumpToPage) {
+        if (jumpToPage < 0) return@LaunchedEffect
+        val index = blocks.indexOfFirst { it.pageIndex >= jumpToPage }
+        if (index >= 0) listState.animateScrollToItem(index)
+    }
     val body = bodyStyle(fontScale)
     LazyColumn(
         state = listState,
@@ -46,17 +73,105 @@ fun ReflowPane(
         contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
     ) {
         itemsIndexed(blocks, key = { index, _ -> index }) { _, block ->
-            val heading = block.style == BlockStyle.Heading
-            SelectionContainer {
-                Text(
-                    text = block.text,
-                    style = if (heading) headingStyle(block.level, fontScale) else body,
-                    modifier = Modifier.padding(
-                        top = if (heading) 18.dp else 10.dp,
-                        bottom = 2.dp,
-                    ),
-                )
+            when (block.style) {
+                BlockStyle.Image -> PictureBlock(block, pictures[block.imageKey], onOpenImage)
+                BlockStyle.Region -> RegionBlock(block, pageImages)
+                else -> {
+                    val heading = block.style == BlockStyle.Heading
+                    SelectionContainer {
+                        Text(
+                            text = linkedText(block, onOpenUri, onOpenPage),
+                            style = if (heading) headingStyle(block.level, fontScale) else body,
+                            modifier = Modifier.padding(top = if (heading) 18.dp else 10.dp, bottom = 2.dp),
+                        )
+                    }
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun PictureBlock(block: ReadingBlock, bitmap: Bitmap?, onOpenImage: (String) -> Unit) {
+    val key = block.imageKey
+    val alt = block.alt
+    Column(Modifier.padding(vertical = 12.dp)) {
+        if (bitmap != null && key != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = alt ?: "Figure",
+                modifier = Modifier.fillMaxWidth().clickable { onOpenImage(key) },
+            )
+        }
+        if (!alt.isNullOrBlank()) {
+            Text(alt, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun RegionBlock(block: ReadingBlock, pageImages: PageImages?) {
+    var bitmap by androidx.compose.runtime.remember(block.pageIndex, block.left, block.top, block.right, block.bottom) {
+        mutableStateOf<Bitmap?>(null)
+    }
+    LaunchedEffect(block, pageImages) {
+        val images = pageImages ?: return@LaunchedEffect
+        bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching {
+                images.renderCrop(block.pageIndex, block.left, block.top, block.right, block.bottom)
+            }.getOrNull()
+        }
+    }
+    val current = bitmap
+    if (current != null) {
+        Image(
+            bitmap = current.asImageBitmap(),
+            contentDescription = block.text,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        )
+    }
+}
+
+@Composable
+private fun linkedText(
+    block: ReadingBlock,
+    onOpenUri: (String) -> Unit,
+    onOpenPage: (Int) -> Unit,
+) = buildAnnotatedString {
+    if (block.links.isEmpty()) {
+        append(block.text)
+        return@buildAnnotatedString
+    }
+    val sorted = block.links.sortedBy { it.start }
+    var cursor = 0
+    for (link in sorted) {
+        val start = link.start.coerceIn(0, block.text.length)
+        val end = link.end.coerceIn(start, block.text.length)
+        if (cursor < start) append(block.text.substring(cursor, start))
+        if (start < end) {
+            withLink(linkAnnotation(link, onOpenUri, onOpenPage)) {
+                append(block.text.substring(start, end))
+            }
+        }
+        cursor = end
+    }
+    if (cursor < block.text.length) append(block.text.substring(cursor))
+}
+
+private fun linkAnnotation(
+    link: TextLink,
+    onOpenUri: (String) -> Unit,
+    onOpenPage: (Int) -> Unit,
+): LinkAnnotation {
+    return LinkAnnotation.Clickable(
+        tag = link.uri ?: "page:${link.targetPage}",
+        styles = TextLinkStyles(style = SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)),
+    ) {
+        val uri = link.uri
+        val page = link.targetPage
+        when {
+            uri != null -> onOpenUri(uri)
+            page != null -> onOpenPage(page)
         }
     }
 }

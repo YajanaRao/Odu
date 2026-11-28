@@ -11,57 +11,99 @@ internal data class Line(
     val bottom: Float = runs.maxOf { it.bottom }
     val left: Float = runs.minOf { it.left }
     val right: Float = runs.maxOf { it.right }
-    val fontSize: Float = runs.maxOf { it.fontSize }
+    val fontSize: Float = representativeFont(runs)
     val width: Float get() = right - left
     val height: Float get() = (bottom - top).coerceAtLeast(fontSize)
     val centerX: Float get() = (left + right) / 2f
-    val text: String = joinRuns(runs)
+    val text: String = joinRuns(runs).text
+}
+
+internal data class Piece(
+    val run: TextRun,
+    val start: Int,
+    val end: Int,
+)
+
+internal data class Joined(
+    val text: String,
+    val pieces: List<Piece>,
+)
+
+internal fun representativeFont(runs: List<TextRun>): Float {
+    val samples = runs.flatMap { run -> List(run.text.length.coerceIn(1, 32)) { run.fontSize } }
+    if (samples.isEmpty()) return 12f
+    return samples.sorted()[samples.size / 2]
 }
 
 internal fun groupLines(runs: List<TextRun>, pageIndex: Int, pageWidth: Float): List<Line> {
-    val sorted = runs
-        .filter { it.text.isNotBlank() }
-        .sortedWith(compareBy({ it.centerY }, { it.left }))
-    val lines = mutableListOf<MutableList<TextRun>>()
+    val usable = runs.filter { it.text.isNotBlank() }
+    if (usable.isEmpty()) return emptyList()
+    val heights = usable.map { it.height }.sorted()
+    val tolerance = max(2f, heights[heights.size / 2] * 0.55f)
+    val sorted = usable.sortedWith(compareBy({ it.bottom }, { it.left }))
+    val clusters = mutableListOf<MutableList<TextRun>>()
+    val baselines = mutableListOf<Float>()
     for (run in sorted) {
-        val gapLimit = max(pageWidth * 0.06f, run.fontSize * 2.2f)
-        val match = lines
-            .mapIndexedNotNull { index, candidate ->
-                val mid = candidate.sumOf { it.centerY.toDouble() }.toFloat() / candidate.size
-                val height = max(candidate.maxOf { it.height }, run.height)
-                if (abs(run.centerY - mid) > height * 0.45f) return@mapIndexedNotNull null
-                val right = candidate.maxOf { it.right }
-                val gap = run.left - right
-                if (gap > gapLimit || gap < -run.fontSize) return@mapIndexedNotNull null
-                index to gap
+        var best = -1
+        var bestDistance = Float.MAX_VALUE
+        for (index in clusters.indices) {
+            val distance = abs(run.bottom - baselines[index])
+            if (distance <= tolerance && distance < bestDistance) {
+                best = index
+                bestDistance = distance
             }
-            .minByOrNull { it.second }
-            ?.first
-        if (match == null) {
-            lines.add(mutableListOf(run))
+        }
+        if (best < 0) {
+            clusters.add(mutableListOf(run))
+            baselines.add(run.bottom)
         } else {
-            lines[match].add(run)
+            clusters[best].add(run)
+            baselines[best] = clusters[best].sumOf { it.bottom.toDouble() }.toFloat() / clusters[best].size
         }
     }
-    return lines
-        .map { Line(it.sortedBy { run -> run.left }, pageIndex) }
+    return clusters
+        .flatMap { splitColumnGaps(it, pageWidth) }
+        .map { Line(it, pageIndex) }
         .sortedWith(compareBy({ it.top }, { it.left }))
 }
 
-internal fun joinRuns(runs: List<TextRun>): String {
+internal fun splitColumnGaps(runs: List<TextRun>, pageWidth: Float): List<List<TextRun>> {
     val sorted = runs.sortedBy { it.left }
+    if (sorted.isEmpty()) return emptyList()
+    val groups = mutableListOf<MutableList<TextRun>>()
+    var current = mutableListOf(sorted.first())
+    for (index in 1 until sorted.size) {
+        val run = sorted[index]
+        val gap = run.left - current.maxOf { it.right }
+        val gutter = max(pageWidth * 0.08f, run.fontSize * 3.2f)
+        if (gap > gutter) {
+            groups.add(current)
+            current = mutableListOf(run)
+        } else {
+            current.add(run)
+        }
+    }
+    groups.add(current)
+    return groups
+}
+
+internal fun joinRuns(runs: List<TextRun>): Joined {
+    val sorted = runs.sortedBy { it.left }
+    val widths = sorted.map { it.width / it.text.length.coerceAtLeast(1) }.filter { it > 0.2f }.sorted()
+    val medianChar = if (widths.isEmpty()) 6f else widths[widths.size / 2]
+    val spaceAt = max(0.8f, medianChar * 0.32f)
     val builder = StringBuilder()
+    val pieces = mutableListOf<Piece>()
     var previous: TextRun? = null
     for (run in sorted) {
         val piece = run.text.trim()
         if (piece.isEmpty()) continue
         val prior = previous
-        if (prior != null) {
-            val gap = run.left - prior.right
-            if (gap > prior.fontSize * 0.18f) builder.append(' ')
-        }
+        if (prior != null && run.left - prior.right > spaceAt) builder.append(' ')
+        val start = builder.length
         builder.append(piece)
+        pieces += Piece(run, start, builder.length)
         previous = run
     }
-    return builder.toString()
+    return Joined(builder.toString(), pieces)
 }

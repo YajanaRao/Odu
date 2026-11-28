@@ -1,6 +1,8 @@
 package com.yajana.odu.ui.reader
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -20,6 +22,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import odu.reflow.ReadingBlock
@@ -54,6 +60,12 @@ class ReaderViewModel(
     val state = _state.asStateFlow()
 
     var pages: PageImages? = null
+        private set
+
+    var pictures by mutableStateOf<Map<String, Bitmap>>(emptyMap())
+        private set
+
+    var jumpToPage by mutableIntStateOf(-1)
         private set
 
     init {
@@ -93,6 +105,11 @@ class ReaderViewModel(
 
     fun setTheme(theme: ReaderTheme) {
         viewModelScope.launch { library.setTheme(theme) }
+    }
+
+    fun focusPage(page: Int) {
+        jumpToPage = page
+        onPageVisible(page)
     }
 
     fun setFontScale(scale: Float) {
@@ -143,6 +160,7 @@ class ReaderViewModel(
         library.updatePlace(documentId, pageIndex, record.blockIndex, record.viewMode, pageCount)
         val cached = withContext(Dispatchers.IO) { cache.read(documentId, file) }
         if (cached != null) {
+            pictures = loadPictures()
             publish(cached)
             return
         }
@@ -151,7 +169,9 @@ class ReaderViewModel(
                 val extracted = PdfTexts.extract(getApplication(), file) { page, total ->
                     _state.update { it.copy(extractPage = page + 1, extractTotal = total) }
                 }
-                ReadingOrder.build(extracted.pages)
+                ReadingOrder.build(extracted.pages).also {
+                    storePictures(extracted.images)
+                }
             }
         } catch (_: Exception) {
             _state.update { it.copy(extracting = false, blocks = emptyList(), error = null) }
@@ -176,6 +196,19 @@ class ReaderViewModel(
         if (blocks.isEmpty()) return 0
         val atOrAfter = blocks.indexOfFirst { it.pageIndex >= pageIndex }
         return if (atOrAfter >= 0) atOrAfter else blocks.lastIndex
+    }
+
+    private fun storePictures(images: List<Pair<String, Bitmap>>) {
+        images.forEach { (key, bitmap) ->
+            library.imageFile(documentId, key).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 90, it) }
+        }
+        pictures = images.toMap()
+    }
+
+    private fun loadPictures(): Map<String, Bitmap> {
+        return library.imageFiles(documentId).mapNotNull { file ->
+            BitmapFactory.decodeFile(file.absolutePath)?.let { file.nameWithoutExtension to it }
+        }.toMap()
     }
 
     private fun rememberPlace() {

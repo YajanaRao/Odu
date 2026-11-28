@@ -7,16 +7,46 @@ import java.io.File
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import odu.reflow.PageLink
 import odu.reflow.PageText
 import odu.reflow.TextRun
 
 data class ExtractedPdf(
     val title: String?,
     val pages: List<PageText>,
+    val images: List<Pair<String, android.graphics.Bitmap>> = emptyList(),
 )
 
 object PdfTexts {
     fun extract(context: Context, file: File, onPage: (Int, Int) -> Unit): ExtractedPdf {
+        val extracted = readText(context, file, onPage)
+        val facts = runCatching { PdfFacts.read(file) }.getOrDefault(emptyList())
+        val images = mutableListOf<Pair<String, android.graphics.Bitmap>>()
+        val pages = extracted.pages.map { page ->
+            val native = facts.getOrNull(page.pageIndex)
+            if (native == null) {
+                page
+            } else {
+                val convertedImages = native.images.map { item ->
+                    val box = topLeft(item.image.left, item.image.bottom, item.image.right, item.image.top, page)
+                    images += item.image.key to item.bitmap
+                    item.image.copy(left = box.left, top = box.top, right = box.right, bottom = box.bottom)
+                }
+                val marks = native.marks.map { mark ->
+                    val box = topLeft(mark.left, mark.bottom, mark.right, mark.top, page)
+                    mark.copy(left = box.left, top = box.top, right = box.right, bottom = box.bottom)
+                }
+                page.copy(
+                    runs = page.runs.map { run -> run.copy(mcid = mcidFor(run, marks)) },
+                    images = convertedImages,
+                    structure = native.structure,
+                )
+            }
+        }
+        return extracted.copy(pages = pages, images = images)
+    }
+
+    private fun readText(context: Context, file: File, onPage: (Int, Int) -> Unit): ExtractedPdf {
         val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
         try {
             PdfiumCore(context).newDocument(descriptor).use { document ->
@@ -59,74 +89,72 @@ object PdfTexts {
         val raw = if (count > 0) textPage.textPageGetText(0, count).orEmpty() else ""
         val limit = min(count, raw.length)
         val runs = mutableListOf<TextRun>()
-        var word: Word? = null
-
-        fun flush() {
-            val current = word ?: return
-            if (current.text.isNotBlank()) runs.add(current.toRun())
-            word = null
-        }
-
+        val geometry = PageGeometry(originX, originTop, pageWidth, pageHeight)
         for (index in 0 until limit) {
             val character = raw[index]
-            if (character == '\u0000' || character.isISOControl() || character.isWhitespace()) {
-                flush()
-                continue
-            }
+            if (character == '\u0000' || character.isISOControl() || character.isWhitespace()) continue
             val box = textPage.textPageGetCharBox(index) ?: continue
-            val left = min(box.left, box.right) - originX
-            val right = max(box.left, box.right) - originX
-            val pdfTop = max(box.top, box.bottom)
-            val pdfBottom = min(box.top, box.bottom)
-            val top = originTop - pdfTop
-            val bottom = originTop - pdfBottom
-            if (right - left <= 0.05f || bottom - top <= 0.05f) continue
-            val current = word
-            val measured = fontSize(textPage, index, bottom - top)
-            if (current != null) {
-                val gap = left - current.right
-                val vertical = abs(((top + bottom) / 2f) - current.centerY)
-                val sizeShift = abs(measured - current.fontSize)
-                if (gap > measured * 0.34f || vertical > measured * 0.65f || sizeShift > 0.8f) {
-                    flush()
-                }
-            }
-            val target = word ?: Word(measured).also { word = it }
-            target.add(character, left, top, right, bottom)
+            val placed = topLeft(box.left, min(box.top, box.bottom), box.right, max(box.top, box.bottom), geometry)
+            if (placed.right - placed.left <= 0.05f || placed.bottom - placed.top <= 0.05f) continue
+            runs += TextRun(
+                text = character.toString(),
+                left = placed.left,
+                top = placed.top,
+                right = placed.right,
+                bottom = placed.bottom,
+                fontSize = fontSize(textPage, index, placed.bottom - placed.top),
+            )
         }
-        flush()
-        return PageText(pageIndex, pageWidth, pageHeight, runs)
+        val links = page.getPageLinks().mapNotNull { link ->
+            val rect = link.bounds ?: return@mapNotNull null
+            val placed = topLeft(rect.left, min(rect.top, rect.bottom), rect.right, max(rect.top, rect.bottom), geometry)
+            PageLink(
+                left = placed.left,
+                top = placed.top,
+                right = placed.right,
+                bottom = placed.bottom,
+                uri = link.uri?.takeIf { it.isNotBlank() },
+                targetPage = link.destPageIdx?.takeIf { it >= 0 },
+            )
+        }
+        return PageText(pageIndex, pageWidth, pageHeight, runs, links = links)
     }
 
     private fun fontSize(textPage: io.legere.pdfiumandroid.PdfTextPage, index: Int, boxHeight: Float): Float {
-        val measured = textPage.getFontSize(index)
-        return if (measured > 0.5) measured.toFloat() else boxHeight * 1.2f
-    }
-
-    private class Word(val fontSize: Float) {
-        val text = StringBuilder()
-        var left = 0f
-        var right = 0f
-        var top = 0f
-        var bottom = 0f
-
-        val centerY: Float get() = (top + bottom) / 2f
-
-        fun add(character: Char, charLeft: Float, charTop: Float, charRight: Float, charBottom: Float) {
-            if (text.isEmpty()) {
-                left = charLeft
-                right = charRight
-                top = charTop
-                bottom = charBottom
-            } else {
-                left = min(left, charLeft)
-                right = max(right, charRight)
-                top = min(top, charTop)
-                bottom = max(bottom, charBottom)
-            }
-            text.append(character)
+        val visual = boxHeight.coerceAtLeast(0.5f) * 1.05f
+        val measured = textPage.getFontSize(index).toFloat()
+        return when {
+            measured < 1f -> visual
+            measured > visual * 3.5f || measured < visual * 0.35f -> visual
+            else -> measured
         }
-
-        fun toRun(): TextRun = TextRun(text.toString(), left, top, right, bottom, fontSize)
     }
+
+    private fun mcidFor(run: TextRun, marks: List<MarkedBox>): Int {
+        val centerX = run.centerX
+        val centerY = run.centerY
+        return marks
+            .filter { mark ->
+                centerX in mark.left..mark.right && centerY in mark.top..mark.bottom
+            }
+            .minByOrNull { (it.right - it.left) * (it.bottom - it.top) }
+            ?.mcid
+            ?: -1
+    }
+
+    private fun topLeft(left: Float, bottom: Float, right: Float, top: Float, page: PageText): Box {
+        return topLeft(left, bottom, right, top, PageGeometry(0f, page.height, page.width, page.height))
+    }
+
+    private fun topLeft(left: Float, bottom: Float, right: Float, top: Float, geometry: PageGeometry): Box {
+        val minX = min(left, right) - geometry.originX
+        val maxX = max(left, right) - geometry.originX
+        val minY = min(top, bottom)
+        val maxY = max(top, bottom)
+        return Box(minX, geometry.originTop - maxY, maxX, geometry.originTop - minY)
+    }
+
+    private data class PageGeometry(val originX: Float, val originTop: Float, val width: Float, val height: Float)
+
+    private data class Box(val left: Float, val top: Float, val right: Float, val bottom: Float)
 }

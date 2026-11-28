@@ -58,11 +58,13 @@ fun OduTheme(theme: ReaderTheme, content: @Composable () -> Unit) {
     val view = LocalView.current
     if (!view.isInEditMode) {
         val lightBars = theme != ReaderTheme.Dark
-        SideEffect {
-            val window = (view.context as Activity).window
-            WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = lightBars
-                isAppearanceLightNavigationBars = lightBars
+        val activity = view.context as? Activity
+        if (activity != null) {
+            SideEffect {
+                WindowCompat.getInsetsController(activity.window, view).apply {
+                    isAppearanceLightStatusBars = lightBars
+                    isAppearanceLightNavigationBars = lightBars
+                }
             }
         }
     }

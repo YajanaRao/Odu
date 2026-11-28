@@ -46,6 +46,7 @@ class Library(context: Context) {
     private val store = app.oduStore
     private val pdfDir = File(app.filesDir, "pdfs").apply { mkdirs() }
     private val reflowDir = File(app.filesDir, "reflow").apply { mkdirs() }
+    private val imageDir = File(app.filesDir, "images").apply { mkdirs() }
 
     val documents: Flow<List<DocumentRecord>> = store.data.map { prefs ->
         decodeDocuments(prefs[DOCUMENTS]).sortedByDescending { it.openedAt }
@@ -61,6 +62,15 @@ class Library(context: Context) {
     fun pdfFile(id: String): File = File(pdfDir, "$id.pdf")
 
     fun reflowFile(id: String): File = File(reflowDir, "$id.json")
+
+    fun imageFile(id: String, key: String): File {
+        val safe = key.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return File(File(imageDir, id).apply { mkdirs() }, "$safe.png")
+    }
+
+    fun imageFiles(id: String): List<File> {
+        return File(imageDir, id).listFiles { file -> file.extension == "png" }?.toList().orEmpty()
+    }
 
     suspend fun find(id: String): DocumentRecord? = documents.first().find { it.id == id }
 
@@ -92,6 +102,7 @@ class Library(context: Context) {
     suspend fun remove(id: String) {
         pdfFile(id).delete()
         reflowFile(id).delete()
+        File(imageDir, id).deleteRecursively()
         store.edit { prefs ->
             val updated = decodeDocuments(prefs[DOCUMENTS]).filterNot { it.id == id }
             prefs[DOCUMENTS] = encodeDocuments(updated)

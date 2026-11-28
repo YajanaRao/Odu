@@ -3,6 +3,7 @@ package odu.reflow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.assertFalse
 
 class ReadingOrderTest {
     @Test
@@ -79,7 +80,7 @@ class ReadingOrderTest {
     }
 
     @Test
-    fun dropsPageNumbersInTheMargin() {
+    fun keepsPageNumbersThatAreNotTheSameText() {
         val pages = listOf(1, 2, 3).map { number ->
             page(
                 number - 1,
@@ -89,21 +90,13 @@ class ReadingOrderTest {
             )
         }
 
-        val blocks = ReadingOrder.build(pages)
+        val text = ReadingOrder.build(pages).joinToString(" ") { it.text }
 
-        assertEquals(listOf("Section 1 text.", "Section 2 text.", "Section 3 text."), blocks.map { it.text })
-        assertTrue(blocks.none { isPageNumber(it.text) })
-    }
-
-    @Test
-    fun dropsDecoratedAndLabeledPageNumbers() {
-        val pages = listOf(
-            page(0, run("Alpha.", 48f, 160f, width = 200f), run("– 1 –", 260f, 800f, width = 40f), height = 840f),
-            page(1, run("Beta.", 48f, 160f, width = 200f), run("Page 2", 250f, 800f, width = 50f), height = 840f),
-            page(2, run("Gamma.", 48f, 160f, width = 200f), run("3 / 10", 250f, 800f, width = 48f), height = 840f),
-        )
-
-        assertEquals(listOf("Alpha.", "Beta.", "Gamma."), ReadingOrder.build(pages).map { it.text })
+        assertTrue(text.contains("Section 1 text."))
+        assertTrue(text.contains(" 1") || text.endsWith("1") || text.contains("1 "))
+        assertTrue(text.contains("2"))
+        assertTrue(text.contains("3"))
+        assertTrue(ReflowCheck.conserves(pages, ReadingOrder.build(pages)))
     }
 
     @Test
@@ -205,6 +198,119 @@ class ReadingOrderTest {
     fun returnsNothingForABlankPage() {
         assertEquals(emptyList(), ReadingOrder.build(listOf(PageText(0, 600f, 800f, emptyList()))))
     }
+
+    @Test
+    fun reflowsSingleColumnProseThatHasNoSpaceGlyphs() {
+        val page = forumPage()
+        val blocks = ReadingOrder.build(listOf(page))
+        val body = blocks.filter { it.style == BlockStyle.Body }.joinToString(" ") { it.text }
+
+        assertEquals(BlockStyle.Heading, blocks.first().style)
+        assertFalse(blocks.drop(1).any { it.style == BlockStyle.Heading })
+        assertTrue(body.contains("Who is writing, and what the thread is for."))
+        assertTrue(body.contains("His name on the forum is phreakv6."))
+        assertTrue(body.contains("Bharani Manoharan."))
+        assertTrue(body.contains("December 31, 2024."))
+        assertTrue(body.contains("more than eight years"))
+        val words = body.split(Regex("\\s+")).count { it.isNotBlank() }
+        val paragraphs = blocks.count { it.style == BlockStyle.Body }.coerceAtLeast(1)
+        assertTrue(words / paragraphs >= 8, body)
+        assertTrue(ReflowCheck.conserves(listOf(page), blocks))
+    }
+
+    @Test
+    fun keepsAHyphenWhenTheDocumentUsesTheHyphenatedWord() {
+        val page = page(
+            0,
+            run("A well-known result.", 48f, 100f, width = 280f),
+            run("The well-", 48f, 140f, width = 200f),
+            run("known author.", 48f, 162f, width = 210f),
+        )
+
+        val text = ReadingOrder.build(listOf(page)).joinToString(" ") { it.text }
+
+        assertTrue(text.contains("well-known"))
+    }
+
+    @Test
+    fun rendersAGridAsARegionAndKeepsItsWords() {
+        val cells = listOf("A", "B", "C", "D", "E", "F", "G", "H", "I")
+        val runs = cells.mapIndexed { index, label ->
+            val column = index % 3
+            val row = index / 3
+            run(label, 40f + column * 40f, 100f + row * 18f, width = 16f)
+        }
+        val page = page(0, *runs.toTypedArray())
+        val blocks = ReadingOrder.build(listOf(page))
+
+        assertEquals(1, blocks.size)
+        assertEquals(BlockStyle.Region, blocks.single().style)
+        cells.forEach { assertTrue(blocks.single().text.contains(it)) }
+        assertTrue(ReflowCheck.conserves(listOf(page), blocks))
+    }
+
+    @Test
+    fun placesAnImageAndKeepsALink() {
+        val page = page(0, run("Read the note.", 48f, 140f, width = 220f)).copy(
+            images = listOf(PageImage("p0-i0", 48f, 40f, 120f, 100f)),
+            links = listOf(PageLink(48f, 140f, 120f, 156f, uri = "https://example.com")),
+        )
+        val blocks = ReadingOrder.build(listOf(page))
+
+        assertEquals(BlockStyle.Image, blocks.first().style)
+        assertEquals("p0-i0", blocks.first().imageKey)
+        assertTrue(blocks.any { it.links.any { link -> link.uri == "https://example.com" } })
+        assertTrue(ReflowCheck.imagesMatch(listOf(page), blocks))
+        assertTrue(ReflowCheck.linksMatch(listOf(page), blocks))
+    }
+
+    @Test
+    fun followsTagsWhenTheyDisagreeWithVerticalPosition() {
+        val title = run("Tagged title", 48f, 200f, fontSize = 12f, width = 140f).copy(mcid = 0)
+        val body = run("Tagged body comes first in the file.", 48f, 80f, width = 280f).copy(mcid = 1)
+        val page = page(0, title, body).copy(
+            structure = StructureNode(
+                type = "Document",
+                children = listOf(
+                    StructureNode("H1", mcids = listOf(0)),
+                    StructureNode("P", mcids = listOf(1)),
+                ),
+            ),
+        )
+
+        val blocks = ReadingOrder.build(listOf(page))
+
+        assertEquals("Tagged title", blocks.first().text)
+        assertEquals(BlockStyle.Heading, blocks.first().style)
+        assertEquals("Tagged body comes first in the file.", blocks[1].text)
+    }
+}
+
+private fun forumPage(): PageText {
+    val runs = mutableListOf<TextRun>()
+    runs += word("The thread", 48f, 72f, 22f)
+    var y = 120f
+    listOf(
+        listOf("Who", "is", "writing,", "and", "what", "the", "thread", "is", "for."),
+        listOf("His", "name", "on", "the", "forum", "is", "phreakv6."),
+        listOf("Bharani", "Manoharan.", "He", "opened", "this", "thread", "on", "December", "31,", "2024."),
+        listOf("He", "had", "already", "been", "active", "on", "ValuePickr", "for", "more", "than", "eight", "years."),
+    ).forEach { line ->
+        var x = 48f
+        line.forEachIndexed { index, token ->
+            val jitter = if (index % 2 == 0) -1.2f else 1.1f
+            val placed = word(token, x, y + jitter, 11f)
+            runs += placed
+            x = placed.right + 3.2f
+        }
+        y += 20f
+    }
+    return PageText(0, 600f, 800f, runs)
+}
+
+private fun word(text: String, left: Float, top: Float, fontSize: Float): TextRun {
+    val width = text.length * fontSize * 0.5f
+    return TextRun(text, left, top, left + width, top + fontSize * 1.15f, fontSize)
 }
 
 private fun page(

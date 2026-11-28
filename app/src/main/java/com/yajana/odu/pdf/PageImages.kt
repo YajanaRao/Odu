@@ -2,6 +2,7 @@ package com.yajana.odu.pdf
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import java.io.File
@@ -30,6 +31,30 @@ class PageImages(file: File) : AutoCloseable {
                 val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
                 bitmap.eraseColor(Color.WHITE)
                 page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                bitmap
+            }
+        }.get()
+    }
+
+    fun renderCrop(
+        index: Int,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+    ): Bitmap {
+        return executor.submit<Bitmap> {
+            renderer.openPage(index).use { page ->
+                val scale = 900f / page.width.coerceAtLeast(1)
+                val widthPx = ((right - left) * scale).toInt().coerceIn(1, 1400)
+                val heightPx = ((bottom - top) * scale).toInt().coerceIn(1, 1800)
+                val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+                bitmap.eraseColor(Color.WHITE)
+                val matrix = Matrix().apply {
+                    setScale(scale, scale)
+                    postTranslate(-left * scale, -top * scale)
+                }
+                page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                 bitmap
             }
         }.get()

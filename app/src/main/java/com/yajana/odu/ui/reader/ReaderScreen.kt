@@ -26,7 +26,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +40,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +58,14 @@ import kotlin.math.roundToInt
 fun ReaderScreen(documentId: String, onBack: () -> Unit) {
     val viewModel: ReaderViewModel = viewModel(factory = ReaderViewModel.factory(documentId))
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var zoomed by remember { mutableStateOf<String?>(null) }
+    var pendingUri by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pendingUri) {
+        val uri = pendingUri ?: return@LaunchedEffect
+        pendingUri = null
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri))) }
+    }
 
     Scaffold(
         topBar = {
@@ -132,10 +148,26 @@ fun ReaderScreen(documentId: String, onBack: () -> Unit) {
                         initialIndex = state.blockIndex,
                         fontScale = state.fontScale,
                         onVisibleIndex = viewModel::onReflowVisible,
+                        pictures = viewModel.pictures,
+                        pageImages = viewModel.pages,
+                        jumpToPage = viewModel.jumpToPage,
+                        onOpenImage = { zoomed = it },
+                        onOpenUri = { pendingUri = it },
+                        onOpenPage = viewModel::focusPage,
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
+        }
+    }
+    val zoomBitmap = zoomed?.let { viewModel.pictures[it] }
+    if (zoomBitmap != null) {
+        BasicAlertDialog(onDismissRequest = { zoomed = null }) {
+            Image(
+                bitmap = zoomBitmap.asImageBitmap(),
+                contentDescription = "Enlarged figure",
+                modifier = Modifier.fillMaxWidth().clickable { zoomed = null },
+            )
         }
     }
 }
