@@ -1,6 +1,8 @@
 package com.yajana.odu.update
 
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import kotlinx.coroutines.Dispatchers
@@ -66,11 +68,8 @@ class GithubReleases(
             connection = open(endpoint)
             when (connection.responseCode) {
                 200 -> {
-                    val body = connection.inputStream.use { input ->
-                        val bytes = input.readNBytes(MAX_BODY + 1)
-                        if (bytes.size > MAX_BODY) return@withContext ReleaseFetch.Unreadable
-                        bytes.toString(Charsets.UTF_8)
-                    }
+                    val body = connection.inputStream.use { input -> readLimited(input, MAX_BODY) }
+                        ?: return@withContext ReleaseFetch.Unreadable
                     parseLatestRelease(body)
                 }
                 404 -> ReleaseFetch.NotFound
@@ -82,6 +81,18 @@ class GithubReleases(
         } finally {
             connection?.disconnect()
         }
+    }
+
+    private fun readLimited(input: InputStream, maxBytes: Int): String? {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            if (output.size() + read > maxBytes) return null
+            output.write(buffer, 0, read)
+        }
+        return output.toString(Charsets.UTF_8.name())
     }
 
     private fun open(url: String): HttpURLConnection {

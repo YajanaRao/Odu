@@ -175,6 +175,8 @@ class UpdateViewModel(private val app: Application) : AndroidViewModel(app) {
             throw cancelled
         } catch (_: Exception) {
             CheckResult.Unavailable(CheckResult.Reason.Network)
+        } catch (_: LinkageError) {
+            CheckResult.Unavailable(CheckResult.Reason.Network)
         }
     }
 
