@@ -14,9 +14,14 @@ import com.yajana.odu.ui.home.AppViewModel
 import com.yajana.odu.ui.home.HomeScreen
 import com.yajana.odu.ui.reader.ReaderScreen
 import com.yajana.odu.ui.theme.OduTheme
+import com.yajana.odu.ui.update.UpdateHost
+import com.yajana.odu.ui.update.UpdateViewModel
 
 @Composable
-fun OduApp(appViewModel: AppViewModel = viewModel()) {
+fun OduApp(
+    appViewModel: AppViewModel = viewModel(),
+    updates: UpdateViewModel = viewModel(),
+) {
     val theme by appViewModel.theme.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     LaunchedEffect(appViewModel) {
@@ -32,6 +37,7 @@ fun OduApp(appViewModel: AppViewModel = viewModel()) {
                 HomeScreen(
                     viewModel = appViewModel,
                     onOpen = { id -> navController.navigate("reader/$id") },
+                    onCheckForUpdates = updates::checkNow,
                 )
             }
             composable(
@@ -44,5 +50,6 @@ fun OduApp(appViewModel: AppViewModel = viewModel()) {
                 )
             }
         }
+        UpdateHost(updates)
     }
 }
