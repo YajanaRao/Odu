@@ -31,7 +31,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Unit tests and debug APK
-        run: ./gradlew :reflow:test :app:assembleDebug --stacktrace
+        run: ./gradlew :reflow:test :app:testDebugUnitTest :app:assembleDebug --stacktrace
 
       - uses: actions/upload-artifact@v7
         if: success()

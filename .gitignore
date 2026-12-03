@@ -9,4 +9,6 @@ captures/
 .cxx/
 *.apk
 *.ap_
+*.keystore
+*.jks
 output-metadata.json
