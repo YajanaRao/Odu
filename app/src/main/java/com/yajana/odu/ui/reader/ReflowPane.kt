@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.LinkAnnotation
@@ -100,12 +102,15 @@ fun ReflowPane(
             contentPadding = PaddingValues(start = side, end = side, top = 60.dp, bottom = 96.dp),
         ) {
             itemsIndexed(blocks, key = { index, _ -> index }) { index, block ->
+                val previous = blocks.getOrNull(index - 1)
+                val card = pageCardBlock(block)
+                val previousCard = previous != null && pageCardBlock(previous)
+                if (card && index > 0 && !previousCard) QuietDivider()
                 when (block.style) {
                     BlockStyle.Image -> PictureBlock(block, pictures[block.imageKey], onOpenImage)
-                    BlockStyle.Region -> RegionBlock(block, pageImages)
+                    BlockStyle.Region -> RegionBlock(block, pageImages, onOpenPage)
                     else -> {
                         val heading = block.style == BlockStyle.Heading
-                        val previous = blocks.getOrNull(index - 1)
                         val gap = gapEm(heading, previous?.style == BlockStyle.Heading)
                         val top = with(LocalDensity.current) { (body.fontSize.toPx() * gap).toDp() }
                         SelectionContainer {
@@ -117,6 +122,7 @@ fun ReflowPane(
                         }
                     }
                 }
+                if (card) QuietDivider()
             }
         }
     }
@@ -131,7 +137,10 @@ private fun PictureBlock(block: ReadingBlock, bitmap: Bitmap?, onOpenImage: (Str
             Image(
                 bitmap = bitmap.asImageBitmap(),
                 contentDescription = alt ?: "Figure",
-                modifier = Modifier.fillMaxWidth().clickable { onOpenImage(key) },
+                contentScale = ContentScale.FillWidth,
+                modifier = Modifier
+                    .fillMaxWidth(figureWidthFraction(block))
+                    .clickable { onOpenImage(key) },
             )
         }
         if (!alt.isNullOrBlank()) {
@@ -141,7 +150,7 @@ private fun PictureBlock(block: ReadingBlock, bitmap: Bitmap?, onOpenImage: (Str
 }
 
 @Composable
-private fun RegionBlock(block: ReadingBlock, pageImages: PageImages?) {
+private fun RegionBlock(block: ReadingBlock, pageImages: PageImages?, onOpenPage: (Int) -> Unit) {
     var bitmap by androidx.compose.runtime.remember(block.pageIndex, block.left, block.top, block.right, block.bottom) {
         mutableStateOf<Bitmap?>(null)
     }
@@ -159,10 +168,12 @@ private fun RegionBlock(block: ReadingBlock, pageImages: PageImages?) {
             Image(
                 bitmap = current.asImageBitmap(),
                 contentDescription = block.text,
+                contentScale = ContentScale.FillWidth,
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxWidth(figureWidthFraction(block))
                     .clip(RoundedCornerShape(4.dp))
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp)),
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp))
+                    .clickable { onOpenPage(block.pageIndex) },
             )
             Text(
                 text = stringResource(R.string.kept_as_crop),
@@ -241,4 +252,31 @@ private fun headingStyle(level: Int, scale: Float, spacing: LineSpacing): TextSt
         letterSpacing = if (title) (-0.012).em else 0.em,
         color = MaterialTheme.colorScheme.onBackground,
     )
+}
+
+@Composable
+private fun QuietDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(vertical = 10.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+    )
+}
+
+internal fun figureWidthFraction(block: ReadingBlock): Float {
+    val pageWidth = block.pageWidth
+    val width = block.right - block.left
+    if (pageWidth <= 1f || width <= 0f) return 1f
+    return (width / pageWidth).coerceIn(0.08f, 1f)
+}
+
+internal fun pageCardBlock(block: ReadingBlock): Boolean {
+    if (block.style != BlockStyle.Region) return false
+    val pageWidth = block.pageWidth
+    val pageHeight = block.pageHeight
+    val width = block.right - block.left
+    val height = block.bottom - block.top
+    if (pageWidth > 1f && pageHeight > 1f) {
+        return width >= pageWidth * 0.92f && height >= pageHeight * 0.92f
+    }
+    return block.left <= 1f && block.top <= 1f && width >= 200f && height >= 200f
 }

@@ -43,6 +43,8 @@ static struct {
     unsigned long (*elem_alt)(FPDF_STRUCTELEMENT, void *, unsigned long);
     int (*obj_count)(FPDF_PAGE);
     FPDF_PAGEOBJECT (*obj_at)(FPDF_PAGE, int);
+    int (*form_count)(FPDF_PAGEOBJECT);
+    FPDF_PAGEOBJECT (*form_at)(FPDF_PAGEOBJECT, int);
     int (*obj_type)(FPDF_PAGEOBJECT);
     int (*obj_bounds)(FPDF_PAGEOBJECT, float *, float *, float *, float *);
     int (*mark_count)(FPDF_PAGEOBJECT);
@@ -110,6 +112,8 @@ static void bind_api(void) {
     api.elem_alt = symbol(library, "FPDF_StructElement_GetAltText");
     api.obj_count = symbol(library, "FPDFPage_CountObjects");
     api.obj_at = symbol(library, "FPDFPage_GetObject");
+    api.form_count = symbol(library, "FPDFFormObj_CountObjects");
+    api.form_at = symbol(library, "FPDFFormObj_GetObject");
     api.obj_type = symbol(library, "FPDFPageObj_GetType");
     api.obj_bounds = symbol(library, "FPDFPageObj_GetBounds");
     api.mark_count = symbol(library, "FPDFPageObj_CountMarks");
@@ -323,39 +327,59 @@ JNIEXPORT jobject JNICALL Java_com_yajana_odu_pdf_PdfNative_structureLines(JNIEn
     return list;
 }
 
+static int emit_object(FPDF_PAGEOBJECT object, int object_index, jfloat **values, int *written, int *capacity) {
+    float left = 0, bottom = 0, right = 0, top = 0;
+    int type;
+    jfloat *grown;
+    if (object == NULL) return 1;
+    type = api.obj_type(object);
+    if (type == 5 && api.form_count != NULL && api.form_at != NULL) {
+        int children = api.form_count(object);
+        int child;
+        for (child = 0; child < children; child++) {
+            if (!emit_object(api.form_at(object, child), -1, values, written, capacity)) return 0;
+        }
+        return 1;
+    }
+    if (type != 1 && type != 2 && type != 3) return 1;
+    if (!api.obj_bounds(object, &left, &bottom, &right, &top)) return 1;
+    if (*written >= *capacity) {
+        int next = (*capacity == 0) ? 32 : (*capacity * 2);
+        grown = realloc(*values, (size_t) next * 7 * sizeof(jfloat));
+        if (grown == NULL) return 0;
+        *values = grown;
+        *capacity = next;
+    }
+    (*values)[*written * 7] = (jfloat) type;
+    (*values)[*written * 7 + 1] = (jfloat) object_mcid(object);
+    (*values)[*written * 7 + 2] = left;
+    (*values)[*written * 7 + 3] = bottom;
+    (*values)[*written * 7 + 4] = right;
+    (*values)[*written * 7 + 5] = top;
+    (*values)[*written * 7 + 6] = (jfloat) object_index;
+    (*written)++;
+    return 1;
+}
+
 JNIEXPORT jfloatArray JNICALL Java_com_yajana_odu_pdf_PdfNative_objects(JNIEnv *env, jobject thiz, jlong document, jint page_index) {
     FPDF_PAGE page;
     int count;
     int index;
     jfloatArray array;
-    jfloat *values;
+    jfloat *values = NULL;
     int written = 0;
+    int capacity = 0;
     (void) thiz;
     if (document == 0 || !api.ready) return NULL;
     page = api.load_page((FPDF_DOCUMENT) (intptr_t) document, page_index);
     if (page == NULL) return NULL;
     count = api.obj_count(page);
-    values = calloc((size_t) count * 7, sizeof(jfloat));
-    if (values == NULL) {
-        api.close_page(page);
-        return NULL;
-    }
     for (index = 0; index < count; index++) {
-        FPDF_PAGEOBJECT object = api.obj_at(page, index);
-        float left = 0, bottom = 0, right = 0, top = 0;
-        int type;
-        if (object == NULL) continue;
-        type = api.obj_type(object);
-        if (type != 1 && type != 2 && type != 3) continue;
-        if (!api.obj_bounds(object, &left, &bottom, &right, &top)) continue;
-        values[written * 7] = (jfloat) type;
-        values[written * 7 + 1] = (jfloat) object_mcid(object);
-        values[written * 7 + 2] = left;
-        values[written * 7 + 3] = bottom;
-        values[written * 7 + 4] = right;
-        values[written * 7 + 5] = top;
-        values[written * 7 + 6] = (jfloat) index;
-        written++;
+        if (!emit_object(api.obj_at(page, index), index, &values, &written, &capacity)) {
+            free(values);
+            api.close_page(page);
+            return NULL;
+        }
     }
     array = (*env)->NewFloatArray(env, written * 7);
     if (array != NULL && written > 0) (*env)->SetFloatArrayRegion(env, array, 0, written * 7, values);

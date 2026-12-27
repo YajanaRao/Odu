@@ -142,13 +142,12 @@ private fun assembleRuns(sorted: List<TextRun>, inferGaps: Boolean, honorMarks: 
         var previous: TextRun? = null
         for (run in sorted) {
             val prior = previous
-            if (prior != null && !run.spaceBefore) add(run.left - prior.right)
+            if (prior != null) add(run.left - prior.right)
             previous = run
         }
     }
-    val letterGaps = gaps.filter { it in 0f..(em * 0.2f) }
-    val medianLetter = letterGaps.sorted().let { values -> if (values.isEmpty()) 0f else values[values.size / 2] }
-    val threshold = max(em * 0.27f, if (medianLetter > 0f) medianLetter * 2.2f else em * 0.27f)
+    val trackingLimit = trackingCeiling(gaps, em)
+    val wordLimit = wordThreshold(gaps, em, trackingLimit)
     val builder = StringBuilder()
     val pieces = mutableListOf<Piece>()
     var previous: TextRun? = null
@@ -156,8 +155,10 @@ private fun assembleRuns(sorted: List<TextRun>, inferGaps: Boolean, honorMarks: 
         val piece = run.text.trim()
         if (piece.isEmpty()) continue
         val prior = previous
-        val marked = honorMarks && run.spaceBefore
-        if (prior != null && (marked || (inferGaps && run.left - prior.right > threshold))) {
+        val gap = if (prior == null) 0f else run.left - prior.right
+        val tracking = prior != null && gap <= trackingLimit
+        val marked = honorMarks && run.spaceBefore && !tracking
+        if (prior != null && (marked || (inferGaps && gap > wordLimit))) {
             builder.append(' ')
         }
         val start = builder.length
@@ -168,11 +169,40 @@ private fun assembleRuns(sorted: List<TextRun>, inferGaps: Boolean, honorMarks: 
     return Joined(builder.toString(), pieces)
 }
 
+private fun trackingCeiling(gaps: List<Float>, em: Float): Float {
+    val tracked = gaps.filter { it in 0f..(em * 0.45f) }.sorted()
+    val median = if (tracked.isEmpty()) 0f else tracked[tracked.size / 2]
+    return max(em * 0.16f, if (median > 0f) median * 1.7f else em * 0.16f)
+}
+
+private fun wordThreshold(gaps: List<Float>, em: Float, trackingCeiling: Float): Float {
+    val positive = gaps.filter { it > 0f }.sorted()
+    if (positive.size >= 3) {
+        var widestJump = 0f
+        var split = -1
+        for (index in 0 until positive.size - 1) {
+            val jump = positive[index + 1] - positive[index]
+            if (jump > widestJump) {
+                widestJump = jump
+                split = index
+            }
+        }
+        if (split >= 0 && widestJump >= max(em * 0.12f, 1.4f) && positive[split] <= trackingCeiling * 1.15f) {
+            return (positive[split] + positive[split + 1]) / 2f
+        }
+    }
+    val letterGaps = gaps.filter { it in 0f..(em * 0.2f) }
+    val medianLetter = letterGaps.sorted().let { values -> if (values.isEmpty()) 0f else values[values.size / 2] }
+    return max(em * 0.27f, if (medianLetter > 0f) medianLetter * 2.2f else em * 0.27f)
+}
+
 private fun mostlyLetterFragments(text: String): Boolean {
     val tokens = text.split(' ').filter { token -> token.any { it.isLetter() } }
-    if (tokens.size < 5) return false
+    if (tokens.size < 3) return false
     val letters = tokens.map { token -> token.count { it.isLetter() } }
+    val singles = letters.count { it == 1 }
     val short = letters.count { it <= 2 }
     val average = letters.sum().toFloat() / letters.size
-    return short * 10 >= tokens.size * 7 && average <= 2f
+    if (tokens.size < 5) return singles * 2 >= tokens.size && average <= 4f
+    return short * 10 >= tokens.size * 7 && average <= 2.4f
 }

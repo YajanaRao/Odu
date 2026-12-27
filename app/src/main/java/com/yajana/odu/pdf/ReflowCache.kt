@@ -14,7 +14,7 @@ class ReflowCache(private val library: Library) {
         if (!cache.exists()) return null
         return runCatching {
             val json = JSONObject(cache.readText())
-            if (json.getLong("length") != file.length() || json.getLong("modified") != file.lastModified()) {
+            if (!cacheCurrent(json, file.length(), file.lastModified())) {
                 return null
             }
             val blocks = json.getJSONArray("blocks")
@@ -34,6 +34,8 @@ class ReflowCache(private val library: Library) {
                             top = block.optDouble("top").toFloat(),
                             right = block.optDouble("right").toFloat(),
                             bottom = block.optDouble("bottom").toFloat(),
+                            pageWidth = block.optDouble("pageWidth").toFloat(),
+                            pageHeight = block.optDouble("pageHeight").toFloat(),
                         ),
                     )
                 }
@@ -56,6 +58,8 @@ class ReflowCache(private val library: Library) {
                     .put("top", block.top.toDouble())
                     .put("right", block.right.toDouble())
                     .put("bottom", block.bottom.toDouble())
+                    .put("pageWidth", block.pageWidth.toDouble())
+                    .put("pageHeight", block.pageHeight.toDouble())
                     .put("links", JSONArray().apply {
                         block.links.forEach { link ->
                             put(
@@ -70,6 +74,7 @@ class ReflowCache(private val library: Library) {
             )
         }
         val json = JSONObject()
+            .put("version", REFLOW_CACHE_VERSION)
             .put("length", file.length())
             .put("modified", file.lastModified())
             .put("blocks", array)
@@ -95,4 +100,11 @@ class ReflowCache(private val library: Library) {
             }
         }
     }
+}
+
+internal const val REFLOW_CACHE_VERSION = 2
+
+internal fun cacheCurrent(json: JSONObject, length: Long, modified: Long): Boolean {
+    if (json.optInt("version", 0) != REFLOW_CACHE_VERSION) return false
+    return json.optLong("length") == length && json.optLong("modified") == modified
 }

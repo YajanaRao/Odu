@@ -76,7 +76,7 @@ internal object PdfFacts {
                 marks += MarkedBox(mcid, left, top, right, bottom)
             } else if (type == 2) {
                 frames += MarkedBox(mcid, left, top, right, bottom)
-            } else if (type == 3) {
+            } else if (type == 3 && objectIndex >= 0) {
                 val pixels = PdfNative.imagePixels(document, index, objectIndex)
                 val bitmap = pixels?.let(::bitmapFrom)
                 if (bitmap != null) {
