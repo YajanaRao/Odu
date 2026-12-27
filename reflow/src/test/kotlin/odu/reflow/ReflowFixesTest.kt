@@ -91,17 +91,35 @@ class ReflowFixesTest {
         assertEquals(PageKind.SparseDisplay, classifyPage(title))
         assertEquals(PageKind.SparseDisplay, classifyPage(dedication))
         assertEquals(PageKind.Rotated, classifyPage(rotated))
-        assertEquals(PageKind.Prose, classifyPage(prose))
+        val rich = page(
+            5,
+            run("Sample Header", 48f, 24f, width = 120f),
+            run("Read the note.", 48f, 140f, width = 140f),
+            run("See the next page.", 48f, 162f, width = 160f),
+            run("A", 48f, 220f, width = 12f),
+            run("B", 88f, 220f, width = 12f),
+            run("C", 128f, 220f, width = 12f),
+            run("D", 48f, 242f, width = 12f),
+            run("E", 88f, 242f, width = 12f),
+            run("F", 128f, 242f, width = 12f),
+            run("G", 48f, 264f, width = 12f),
+            run("H", 88f, 264f, width = 12f),
+            run("I", 128f, 264f, width = 12f),
+        ).copy(images = listOf(PageImage("p5-i0", 48f, 40f, 120f, 100f)))
 
-        val blocks = ReadingOrder.build(listOf(cover, title, dedication, rotated, prose))
+        assertEquals(PageKind.Prose, classifyPage(prose))
+        assertEquals(PageKind.Prose, classifyPage(rich))
+
+        val blocks = ReadingOrder.build(listOf(cover, title, dedication, rotated, prose, rich))
         assertEquals(BlockStyle.Region, blocks[0].style)
         assertEquals(BlockStyle.Region, blocks[1].style)
         assertEquals(BlockStyle.Region, blocks[2].style)
         assertEquals(BlockStyle.Region, blocks[3].style)
         assertTrue(blocks.drop(4).any { it.style == BlockStyle.Body })
         assertTrue(blocks.take(4).all { it.right - it.left >= 350f && it.bottom - it.top >= 500f })
-        assertTrue(ReflowCheck.conserves(listOf(cover, title, dedication, rotated, prose), blocks))
-        assertTrue(ReflowCheck.imagesMatch(listOf(cover, title, dedication, rotated, prose), blocks))
+        assertTrue(blocks.any { it.pageIndex == 5 && it.style == BlockStyle.Image })
+        assertTrue(ReflowCheck.conserves(listOf(cover, title, dedication, rotated, prose, rich), blocks))
+        assertTrue(ReflowCheck.imagesMatch(listOf(cover, title, dedication, rotated, prose, rich), blocks))
     }
 
     @Test
@@ -154,6 +172,38 @@ class ReflowFixesTest {
         assertTrue(ruleBlocks.none { it.style == BlockStyle.Region })
         assertTrue(ruleBlocks.joinToString(" ") { it.text }.contains("footnote sits"))
         assertTrue(ReflowCheck.conserves(listOf(chartPage), chartBlocks))
+    }
+
+    @Test
+    fun keepsARuledTableOutOfVectorFigureCrops() {
+        val cells = listOf(
+            run("Revenue", 48f, 120f, width = 70f),
+            run("12.4", 160f, 120f, width = 36f),
+            run("+8%", 240f, 120f, width = 36f),
+            run("Margin", 48f, 142f, width = 70f),
+            run("24.1", 160f, 142f, width = 36f),
+            run("+1pt", 240f, 142f, width = 36f),
+            run("Bookings", 48f, 164f, width = 70f),
+            run("9.8", 160f, 164f, width = 36f),
+            run("-3%", 240f, 164f, width = 36f),
+        )
+        val frames = listOf(
+            PageFrame(40f, 110f, 300f, 111.2f),
+            PageFrame(40f, 132f, 300f, 133.2f),
+            PageFrame(40f, 154f, 300f, 155.2f),
+            PageFrame(40f, 176f, 300f, 177.2f),
+            PageFrame(40f, 110f, 41.2f, 177f),
+            PageFrame(150f, 110f, 151.2f, 177f),
+            PageFrame(230f, 110f, 231.2f, 177f),
+            PageFrame(298.8f, 110f, 300f, 177f),
+        )
+        val page = page(0, *cells.toTypedArray()).copy(frames = frames)
+        val blocks = ReadingOrder.build(listOf(page))
+        val text = blocks.joinToString(" ") { it.text }
+
+        assertTrue(text.contains("Revenue") && text.contains("Bookings"), text)
+        assertTrue(blocks.any { it.style == BlockStyle.Region })
+        assertTrue(ReflowCheck.conserves(listOf(page), blocks))
     }
 }
 

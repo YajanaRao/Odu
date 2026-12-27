@@ -94,9 +94,7 @@ private fun sparseDisplayPage(page: PageText): Boolean {
     val bottom = lines.maxOf { it.bottom }
     val coverage = (bottom - top) / page.height
     val body = bodyFontSize(lines)
-    val display = lines.count { line ->
-        line.fontSize >= body * 1.25f || (line.text.length >= 3 && line.text == line.text.uppercase() && line.text.any { it.isLetter() })
-    }
+    val display = lines.count { line -> displayLine(line, body) }
     val centered = lines.count { line -> abs(line.centerX - page.width / 2f) <= page.width * 0.2f }
     val inset = lines.all { it.left >= page.width * 0.18f }
     val proseLine = lines.any { line ->
@@ -112,4 +110,10 @@ private fun sparseDisplayPage(page: PageText): Boolean {
         return true
     }
     return display >= 3 && display * 2 >= lines.size && coverage <= 0.72f
+}
+
+private fun displayLine(line: Line, body: Float): Boolean {
+    if (line.fontSize >= body * 1.25f) return true
+    val letters = line.text.count { it.isLetter() }
+    return letters >= 6 && line.text.length >= 8 && line.text == line.text.uppercase()
 }

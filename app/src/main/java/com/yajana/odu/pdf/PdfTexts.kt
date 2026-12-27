@@ -151,14 +151,11 @@ object PdfTexts {
     }
 
     private fun glyphRotation(previous: TextRun?, placed: Box, fontSize: Float): Float {
-        val width = placed.right - placed.left
-        val height = placed.bottom - placed.top
         if (previous != null) {
             val dx = abs(((placed.left + placed.right) / 2f) - previous.centerX)
             val dy = abs(((placed.top + placed.bottom) / 2f) - previous.centerY)
             if (dy > dx * 1.2f && dx <= fontSize * 1.6f) return 90f
         }
-        if (width > height * 1.45f && height <= fontSize * 0.9f) return 90f
         return 0f
     }
 

@@ -81,7 +81,7 @@ internal fun findFigures(page: PageText, consumed: Set<TextRun> = emptySet()): L
     if (frames.size < 3) return emptyList()
     val drawings = frames.filterNot { isolatedRule(it, frames) }
     if (drawings.size < 3) return emptyList()
-    val clusters = clusterFrames(drawings)
+    val clusters = clusterFrames(drawings).filterNot { tableGrid(it) }
     val available = page.runs.filter { it !in consumed && it.text.isNotBlank() }
     return clusters.mapNotNull { cluster -> figureFrom(cluster, available, page) }
 }
@@ -124,6 +124,30 @@ private fun clusterFrames(frames: List<PageFrame>): List<List<PageFrame>> {
     return frames.indices.groupBy { find(it) }.values.map { indexes -> indexes.map { frames[it] } }
 }
 
+private fun tableGrid(cluster: List<PageFrame>): Boolean {
+    val fills = cluster.filter { frame ->
+        val width = frame.right - frame.left
+        val height = frame.bottom - frame.top
+        width >= 10f && height >= 10f
+    }
+    if (fills.size >= 4) {
+        val heights = fills.map { it.bottom - it.top }
+        val median = heights.sorted()[heights.size / 2]
+        if (heights.all { kotlin.math.abs(it - median) <= 4f }) return true
+    }
+    val horizontal = cluster.count { frame ->
+        val width = frame.right - frame.left
+        val height = frame.bottom - frame.top
+        height <= 2.8f && width >= 18f
+    }
+    val vertical = cluster.count { frame ->
+        val width = frame.right - frame.left
+        val height = frame.bottom - frame.top
+        width <= 2.8f && height >= 18f
+    }
+    return horizontal >= 2 && vertical >= 2 && fills.size < 3
+}
+
 private fun figureFrom(cluster: List<PageFrame>, runs: List<TextRun>, page: PageText): FigureRegion? {
     if (cluster.size < 3) return null
     var left = cluster.minOf { it.left }
@@ -133,9 +157,16 @@ private fun figureFrom(cluster: List<PageFrame>, runs: List<TextRun>, page: Page
     val width = right - left
     val height = bottom - top
     if (width < 36f || height < 28f) return null
-    val labels = runs.filter { run -> figureLabel(run, left, top, right, bottom) }
+    val labels = labelRuns(runs, left, top, right, bottom, page)
     val caption = captionRuns(runs, left, top, right, bottom, page)
     val kept = (labels + caption).distinct()
+    val bars = cluster.count { frame ->
+        val frameWidth = frame.right - frame.left
+        val frameHeight = frame.bottom - frame.top
+        frameWidth in 6f..40f && frameHeight >= 18f
+    }
+    val rotated = kept.count { kotlin.math.abs(it.rotation) >= 30f }
+    if (caption.isEmpty() && rotated == 0 && bars < 3) return null
     if (kept.isEmpty() && cluster.size < 6) return null
     if (kept.isNotEmpty()) {
         left = minOf(left, kept.minOf { it.left })
@@ -153,14 +184,24 @@ private fun figureFrom(cluster: List<PageFrame>, runs: List<TextRun>, page: Page
     )
 }
 
-private fun figureLabel(run: TextRun, left: Float, top: Float, right: Float, bottom: Float): Boolean {
+private fun labelRuns(
+    runs: List<TextRun>,
+    left: Float,
+    top: Float,
+    right: Float,
+    bottom: Float,
+    page: PageText,
+): List<TextRun> {
     val pad = 22f
-    val inside = run.centerX in (left - pad)..(right + pad) && run.centerY in (top - pad)..(bottom + pad)
-    if (!inside) return false
-    val rotated = kotlin.math.abs(run.rotation) >= 30f
-    val short = run.text.trim().length <= 28
-    val overlaps = run.right > left && run.left < right && run.bottom > top && run.top < bottom
-    return rotated || overlaps || short
+    return groupLines(runs, page.pageIndex, page.width).filter { line ->
+        val near = line.right > left - pad && line.left < right + pad &&
+            line.bottom > top - pad && line.top < bottom + pad
+        if (!near) return@filter false
+        val rotated = line.runs.any { kotlin.math.abs(it.rotation) >= 30f }
+        val overlaps = line.right > left && line.left < right && line.bottom > top && line.top < bottom
+        val short = line.text.trim().length <= 32
+        rotated || overlaps || short
+    }.flatMap { it.runs }
 }
 
 private fun captionRuns(
