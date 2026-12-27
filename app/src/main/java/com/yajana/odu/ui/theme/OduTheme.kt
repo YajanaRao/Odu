@@ -25,7 +25,7 @@ val ShelfAccentLight = Color(0xFF3F5A45)
 val ShelfOnAccentLight = Color(0xFFF4F7F1)
 val HeroLight = Color(0xFF2F4434)
 val OnHeroLight = Color(0xFFF1F4EC)
-val LogoTile = Color(0xFF1F3A4D)
+val LogoTile = Color(0xFF18241C)
 
 val ShelfBackgroundDark = Color(0xFF121513)
 val ShelfOnBackgroundDark = Color(0xFFE3E6DF)
