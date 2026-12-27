@@ -16,5 +16,3 @@ val Literata = FontFamily(
     Font(R.font.literata_bold, FontWeight.Bold),
     Font(R.font.literata_bold_italic, FontWeight.Bold, FontStyle.Italic),
 )
-
-val OduKannada = FontFamily(Font(R.font.odu_kannada))

@@ -75,6 +75,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -90,7 +91,6 @@ import com.yajana.odu.ui.reader.readingPercent
 import com.yajana.odu.ui.theme.Literata
 import com.yajana.odu.ui.theme.LocalShelfPalette
 import com.yajana.odu.ui.theme.LogoTile
-import com.yajana.odu.ui.theme.OduKannada
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -313,7 +313,7 @@ private fun LibraryHeader(
             Text(
                 text = stringResource(R.string.app_name_kannada),
                 color = shelf.muted,
-                fontFamily = OduKannada,
+                fontFamily = FontFamily.Default,
                 fontSize = 16.sp,
                 lineHeight = 22.4.sp,
                 modifier = Modifier.padding(start = 10.dp),
