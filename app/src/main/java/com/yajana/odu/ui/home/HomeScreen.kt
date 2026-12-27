@@ -293,7 +293,7 @@ private fun LibraryHeader(
                 Image(
                     painter = painterResource(R.drawable.ic_launcher_foreground),
                     contentDescription = null,
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.size(54.dp),
                 )
             }
             Text(

@@ -33,10 +33,10 @@ class IconPreviewTest {
         canvas.drawColor(Color.parseColor("#E6E1D8"))
         val masks = listOf("Circle", "Squircle", "Rounded")
         val wallpapers = listOf(Color.parseColor("#F7F5F2"), Color.parseColor("#121416"), Color.parseColor("#D5D0C6"))
-        val full = render(context, R.drawable.ic_launcher_foreground, R.color.ic_launcher_background, icon)
+        val full = render(context, R.drawable.ic_launcher_foreground, R.drawable.ic_launcher_background, icon)
         val mono = render(context, R.drawable.ic_launcher_monochrome, null, icon)
         val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#1F3A4D")
+            color = Color.parseColor("#18241C")
             textSize = 22f
             textAlign = Paint.Align.CENTER
         }
