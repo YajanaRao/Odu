@@ -133,6 +133,16 @@ internal fun joinRuns(runs: List<TextRun>): Joined {
     val sorted = runs.sortedBy { it.left }
     val inferred = assembleRuns(sorted, inferGaps = true, honorMarks = true)
     if (!mostlyLetterFragments(inferred.text)) return inferred
+    val em = sorted.map { it.fontSize }.sorted().let { fonts -> if (fonts.isEmpty()) 12f else fonts[fonts.size / 2] }
+    val gaps = buildList {
+        var previous: TextRun? = null
+        for (run in sorted) {
+            val prior = previous
+            if (prior != null) add(run.left - prior.right)
+            previous = run
+        }
+    }
+    if (!uniformlyTracked(sorted, gaps, trackingCeiling(gaps, em))) return inferred
     return assembleRuns(sorted, inferGaps = true, honorMarks = false)
 }
 
@@ -147,7 +157,8 @@ private fun assembleRuns(sorted: List<TextRun>, inferGaps: Boolean, honorMarks: 
         }
     }
     val trackingLimit = trackingCeiling(gaps, em)
-    val wordLimit = wordThreshold(gaps, em, trackingLimit)
+    val wordLimit = wordThreshold(gaps, em)
+    val trackedLine = uniformlyTracked(sorted, gaps, trackingLimit)
     val builder = StringBuilder()
     val pieces = mutableListOf<Piece>()
     var previous: TextRun? = null
@@ -156,7 +167,7 @@ private fun assembleRuns(sorted: List<TextRun>, inferGaps: Boolean, honorMarks: 
         if (piece.isEmpty()) continue
         val prior = previous
         val gap = if (prior == null) 0f else run.left - prior.right
-        val tracking = prior != null && gap <= trackingLimit
+        val tracking = trackedLine && prior != null && gap <= trackingLimit
         val marked = honorMarks && run.spaceBefore && !tracking
         if (prior != null && (marked || (inferGaps && gap > wordLimit))) {
             builder.append(' ')
@@ -169,28 +180,26 @@ private fun assembleRuns(sorted: List<TextRun>, inferGaps: Boolean, honorMarks: 
     return Joined(builder.toString(), pieces)
 }
 
-private fun trackingCeiling(gaps: List<Float>, em: Float): Float {
-    val tracked = gaps.filter { it in 0f..(em * 0.45f) }.sorted()
-    val median = if (tracked.isEmpty()) 0f else tracked[tracked.size / 2]
-    return max(em * 0.16f, if (median > 0f) median * 1.7f else em * 0.16f)
+private fun uniformlyTracked(runs: List<TextRun>, gaps: List<Float>, trackingLimit: Float): Boolean {
+    val letters = runs.filter { run -> run.text.any { it.isLetter() } }
+    if (letters.size < 4) return false
+    if (letters.any { abs(it.rotation) >= 30f }) return false
+    if (letters.count { it.text.length == 1 } * 4 < letters.size * 3) return false
+    val positive = gaps.filter { it >= 0f }
+    if (positive.size < 3) return false
+    val trackingGaps = positive.filter { it <= trackingLimit }
+    if (trackingGaps.size * 5 < positive.size * 4) return false
+    val median = trackingGaps.sorted()[trackingGaps.size / 2]
+    return trackingGaps.all { abs(it - median) <= max(median * 0.65f, 1.4f) }
 }
 
-private fun wordThreshold(gaps: List<Float>, em: Float, trackingCeiling: Float): Float {
-    val positive = gaps.filter { it > 0f }.sorted()
-    if (positive.size >= 3) {
-        var widestJump = 0f
-        var split = -1
-        for (index in 0 until positive.size - 1) {
-            val jump = positive[index + 1] - positive[index]
-            if (jump > widestJump) {
-                widestJump = jump
-                split = index
-            }
-        }
-        if (split >= 0 && widestJump >= max(em * 0.12f, 1.4f) && positive[split] <= trackingCeiling * 1.15f) {
-            return (positive[split] + positive[split + 1]) / 2f
-        }
-    }
+private fun trackingCeiling(gaps: List<Float>, em: Float): Float {
+    val tracked = gaps.filter { it in 0f..(em * 0.22f) }.sorted()
+    val median = if (tracked.isEmpty()) 0f else tracked[tracked.size / 2]
+    return max(em * 0.12f, if (median > 0f) median * 1.6f else em * 0.12f)
+}
+
+private fun wordThreshold(gaps: List<Float>, em: Float): Float {
     val letterGaps = gaps.filter { it in 0f..(em * 0.2f) }
     val medianLetter = letterGaps.sorted().let { values -> if (values.isEmpty()) 0f else values[values.size / 2] }
     return max(em * 0.27f, if (medianLetter > 0f) medianLetter * 2.2f else em * 0.27f)

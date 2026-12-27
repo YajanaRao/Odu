@@ -24,6 +24,36 @@ class ReflowFixesTest {
     }
 
     @Test
+    fun keepsWordSpacesWhenPdfiumMarksACloseGap() {
+        val who = glyphs("Who", 48f, 120f, 12f, extra = 0.2f)
+        val isWord = glyphs("is", who.last().right + 3.1f, 120f, 12f, extra = 0.2f).mapIndexed { index, run ->
+            if (index == 0) run.copy(spaceBefore = true) else run
+        }
+        val writing = glyphs("writing", isWord.last().right + 3.1f, 120f, 12f, extra = 0.2f).mapIndexed { index, run ->
+            if (index == 0) run.copy(spaceBefore = true) else run
+        }
+        val text = ReadingOrder.build(listOf(page(0, *(who + isWord + writing).toTypedArray())))
+            .joinToString(" ") { it.text }
+
+        assertEquals("Who is writing", text)
+    }
+
+    @Test
+    fun keepsSpacesBetweenMixedRotationGlyphs() {
+        val upright = TextRun("e", 80f, 150f, 92f, 162f, 10f, rotation = 90f)
+        val tilted = TextRun("t", 94f, 150f, 106f, 162f, 10f, spaceBefore = true, rotation = -45f)
+        val more = listOf(
+            TextRun("s", 118f, 150f, 128f, 162f, 10f, spaceBefore = true),
+            TextRun("t", 128.4f, 150f, 136f, 162f, 10f),
+            TextRun("s", 148f, 150f, 158f, 162f, 10f, spaceBefore = true),
+        )
+        val text = ReadingOrder.build(listOf(page(0, upright, tilted, *more.toTypedArray())))
+            .joinToString(" ") { it.text }
+
+        assertEquals("e t st s", text)
+    }
+
+    @Test
     fun keepsLetterSpacedUppercaseLinesAsWords() {
         val line = tracked("A BOOK OF PRACTICAL COUNSEL", 40f, 90f, 15f, extra = 2.8f, markSpaces = true)
         val body = glyphs("Graham writes for the defensive investor.", 40f, 150f, 12f, extra = 0.3f)

@@ -111,7 +111,6 @@ object PdfTexts {
             if (placed.right - placed.left <= 0.05f || placed.bottom - placed.top <= 0.05f) continue
             val size = fontSize(textPage, index, placed.bottom - placed.top)
             val prior = previous
-            val trackingSpace = spaceBefore && prior != null && trackingGap(prior, placed, size)
             val rotation = glyphRotation(prior, placed, size)
             val run = TextRun(
                 text = character.toString(),
@@ -120,7 +119,7 @@ object PdfTexts {
                 right = placed.right,
                 bottom = placed.bottom,
                 fontSize = size,
-                spaceBefore = spaceBefore && !trackingSpace,
+                spaceBefore = spaceBefore,
                 rotation = rotation,
             )
             runs += run
@@ -140,14 +139,6 @@ object PdfTexts {
             )
         }
         return PageText(pageIndex, pageWidth, pageHeight, runs, links = links)
-    }
-
-    private fun trackingGap(previous: TextRun, placed: Box, fontSize: Float): Boolean {
-        val sameLine = abs(placed.top - previous.top) <= fontSize * 0.55f &&
-            abs(placed.bottom - previous.bottom) <= fontSize * 0.55f
-        if (!sameLine) return false
-        val gap = placed.left - previous.right
-        return gap <= fontSize * 0.28f
     }
 
     private fun glyphRotation(previous: TextRun?, placed: Box, fontSize: Float): Float {
