@@ -10,14 +10,19 @@ import androidx.lifecycle.viewModelScope
 import com.yajana.odu.data.DocumentRecord
 import com.yajana.odu.data.Library
 import com.yajana.odu.data.ReaderTheme
+import com.yajana.odu.data.ViewMode
 import com.yajana.odu.pdf.ImportException
 import com.yajana.odu.pdf.Importer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -36,9 +41,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val importer = Importer(app, library)
     private val gate = Mutex()
     private var handledIntent: String? = null
+    private val removal = DeferredRemoval<DocumentRecord> { it.id }
 
-    val documents = library.documents.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private val storedDocuments = library.documents
+    private val pendingRemoval = MutableStateFlow<DocumentRecord?>(null)
+
+    val documents = combine(storedDocuments, pendingRemoval) { records, pending ->
+        if (pending == null) records else records.filterNot { it.id == pending.id }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val theme = library.settings.map { it.theme }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReaderTheme.System)
+
+    val removalPrompt = pendingRemoval.asStateFlow()
 
     private val _status = MutableStateFlow(HomeStatus())
     val status = _status.asStateFlow()
@@ -69,13 +83,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun remove(record: DocumentRecord) {
-        viewModelScope.launch { library.remove(record.id) }
+        viewModelScope.launch {
+            val replaced = removal.request(record)
+            pendingRemoval.value = record
+            if (replaced != null) library.remove(replaced.id)
+        }
+    }
+
+    fun undoRemove() {
+        removal.undo()
+        pendingRemoval.value = null
+    }
+
+    fun commitRemoval(id: String) {
+        viewModelScope.launch {
+            val pending = removal.takeIf(id) ?: return@launch
+            pendingRemoval.value = removal.pending
+            library.remove(pending.id)
+        }
+    }
+
+    suspend fun persistViewMode(record: DocumentRecord, viewMode: ViewMode) {
+        val place = openPlace(record, viewMode)
+        library.updatePlace(place.id, place.pageIndex, place.blockIndex, place.viewMode, place.pageCount)
     }
 
     fun documentFile(id: String): File = library.pdfFile(id)
 
     fun setTheme(theme: ReaderTheme) {
         viewModelScope.launch { library.setTheme(theme) }
+    }
+
+    override fun onCleared() {
+        val pending = removal.take()
+        pendingRemoval.value = null
+        if (pending != null) {
+            cleanup.launch { library.remove(pending.id) }
+        }
+        super.onCleared()
     }
 
     private fun report(fraction: Float?) {
@@ -118,5 +163,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             @Suppress("DEPRECATION")
             intent.getParcelableExtra(Intent.EXTRA_STREAM)
         }
+    }
+
+    private companion object {
+        private val cleanup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

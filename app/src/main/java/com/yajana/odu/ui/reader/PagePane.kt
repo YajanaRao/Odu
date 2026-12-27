@@ -71,8 +71,8 @@ fun PagePane(
         state = listState,
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceVariant),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 72.dp),
+            .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(images.pageCount, key = { it }) { index ->
