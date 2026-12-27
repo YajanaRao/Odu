@@ -28,7 +28,7 @@ object ReadingOrder {
                 }
             }
         }
-        return assignLinks(sorted, joinHyphenBreaks(blocks))
+        return assignLinks(sorted, stampPages(sorted, replacePageCards(sorted, joinHyphenBreaks(blocks))))
     }
 }
 
@@ -64,16 +64,36 @@ private fun positionBuild(pages: List<PageText>): List<ReadingBlock> {
 }
 
 private fun blocksForPage(page: PageText, kept: Set<TextRun>): List<ReadingBlock> {
+    pageCard(page)?.let { return listOf(it) }
     val tables = findTables(page.runs)
     val tableRuns = tables.flatMap { it.runs }.toSet()
-    val prose = page.runs.filter { it in kept && it !in tableRuns && it.text.isNotBlank() }
-    val fixed = tables.map { regionBlock(page.pageIndex, it) } + page.images.map { imageBlock(page.pageIndex, it) }
+    val figures = findFigures(page, tableRuns)
+    val figureRuns = figures.flatMap { it.runs }.toSet()
+    val prose = page.runs.filter { it in kept && it !in tableRuns && it !in figureRuns && it.text.isNotBlank() }
+    val fixed = tables.map { regionBlock(page, it) } +
+        figures.map { figureBlock(page, it) } +
+        page.images.map { imageBlock(page, it) }
     val bodySize = bodyFontSize(readingLines(page))
     return promoteGrids(arrange(prose, page.frames, fixed), page.pageIndex).flatMap { item ->
         when (item) {
             is FlowItem.Fixed -> listOf(item.block)
             is FlowItem.Words -> paragraphsIn(item.runs, page, bodySize)
         }
+    }
+}
+
+private fun replacePageCards(pages: List<PageText>, blocks: List<ReadingBlock>): List<ReadingBlock> {
+    val byPage = blocks.groupBy { it.pageIndex }
+    return pages.flatMap { page ->
+        pageCard(page)?.let { listOf(it) } ?: byPage[page.pageIndex].orEmpty()
+    }
+}
+
+private fun stampPages(pages: List<PageText>, blocks: List<ReadingBlock>): List<ReadingBlock> {
+    val sizes = pages.associate { it.pageIndex to (it.width to it.height) }
+    return blocks.map { block ->
+        val size = sizes[block.pageIndex] ?: return@map block
+        block.copy(pageWidth = size.first, pageHeight = size.second)
     }
 }
 
@@ -162,28 +182,46 @@ private fun stitch(previous: String, next: String): String {
     return trimmed + next.trimStart()
 }
 
-private fun regionBlock(pageIndex: Int, region: TableRegion): ReadingBlock {
+private fun regionBlock(page: PageText, region: TableRegion): ReadingBlock {
     return ReadingBlock(
         text = tableText(region),
         style = BlockStyle.Region,
-        pageIndex = pageIndex,
+        pageIndex = page.pageIndex,
         left = region.left,
         top = region.top,
         right = region.right,
         bottom = region.bottom,
+        pageWidth = page.width,
+        pageHeight = page.height,
     )
 }
 
-private fun imageBlock(pageIndex: Int, image: PageImage): ReadingBlock {
+private fun figureBlock(page: PageText, region: FigureRegion): ReadingBlock {
+    return ReadingBlock(
+        text = figureText(region),
+        style = BlockStyle.Region,
+        pageIndex = page.pageIndex,
+        left = region.left,
+        top = region.top,
+        right = region.right,
+        bottom = region.bottom,
+        pageWidth = page.width,
+        pageHeight = page.height,
+    )
+}
+
+private fun imageBlock(page: PageText, image: PageImage): ReadingBlock {
     return ReadingBlock(
         text = "",
         style = BlockStyle.Image,
-        pageIndex = pageIndex,
+        pageIndex = page.pageIndex,
         imageKey = image.key,
         left = image.left,
         top = image.top,
         right = image.right,
         bottom = image.bottom,
+        pageWidth = page.width,
+        pageHeight = page.height,
     )
 }
 

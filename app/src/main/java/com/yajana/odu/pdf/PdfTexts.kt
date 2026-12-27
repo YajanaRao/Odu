@@ -97,6 +97,7 @@ object PdfTexts {
         val runs = mutableListOf<TextRun>()
         val geometry = PageGeometry(originX, originTop, pageWidth, pageHeight)
         var spaceBefore = false
+        var previous: TextRun? = null
         for (index in 0 until limit) {
             val character = raw[index]
             if (character == '\u0000' || character == '\uFFFE' || character == '\uFEFF') continue
@@ -108,15 +109,21 @@ object PdfTexts {
             val box = textPage.textPageGetCharBox(index) ?: continue
             val placed = topLeft(box.left, min(box.top, box.bottom), box.right, max(box.top, box.bottom), geometry)
             if (placed.right - placed.left <= 0.05f || placed.bottom - placed.top <= 0.05f) continue
-            runs += TextRun(
+            val size = fontSize(textPage, index, placed.bottom - placed.top)
+            val prior = previous
+            val rotation = glyphRotation(prior, placed, size)
+            val run = TextRun(
                 text = character.toString(),
                 left = placed.left,
                 top = placed.top,
                 right = placed.right,
                 bottom = placed.bottom,
-                fontSize = fontSize(textPage, index, placed.bottom - placed.top),
+                fontSize = size,
                 spaceBefore = spaceBefore,
+                rotation = rotation,
             )
+            runs += run
+            previous = run
             spaceBefore = false
         }
         val links = page.getPageLinks().mapNotNull { link ->
@@ -132,6 +139,15 @@ object PdfTexts {
             )
         }
         return PageText(pageIndex, pageWidth, pageHeight, runs, links = links)
+    }
+
+    private fun glyphRotation(previous: TextRun?, placed: Box, fontSize: Float): Float {
+        if (previous != null) {
+            val dx = abs(((placed.left + placed.right) / 2f) - previous.centerX)
+            val dy = abs(((placed.top + placed.bottom) / 2f) - previous.centerY)
+            if (dy > dx * 1.2f && dx <= fontSize * 1.6f) return 90f
+        }
+        return 0f
     }
 
     private fun fontSize(textPage: io.legere.pdfiumandroid.PdfTextPage, index: Int, boxHeight: Float): Float {

@@ -76,7 +76,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
           script: |
-            ./gradlew :app:connectedDebugAndroidTest --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
+            ./gradlew :app:connectedDebugAndroidTest --stacktrace -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || { python3 -c 'import pathlib,xml.etree.ElementTree as ET; roots=list(pathlib.Path("app/build/outputs/androidTest-results/connected").rglob("*.xml")); print("No connected androidTest XML results found.") if not roots else None; [print("FAILED %s#%s" % (case.get("classname"), case.get("name"))) or print(failure.get("message") or "") or print((failure.text or "").strip()) or print("---") for path in roots for case in ET.parse(path).getroot().findall(".//testcase") for failure in [case.find("failure")] if failure is not None]'; exit 1; }
             mkdir -p reflow-output
             adb shell run-as com.yajana.odu ls -l files
             mkdir -p icon-output ux-output

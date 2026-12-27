@@ -15,6 +15,8 @@ data class TextRun(
     val mcid: Int = -1,
     /** A space character already present in the PDF text, including one PDFium generated. */
     val spaceBefore: Boolean = false,
+    /** Clockwise-independent rotation in degrees. 0 is upright Latin text. */
+    val rotation: Float = 0f,
 ) {
     val width: Float get() = right - left
     val height: Float get() = (bottom - top).coerceAtLeast(fontSize * 0.6f)
@@ -108,6 +110,8 @@ data class ReadingBlock(
     val top: Float = 0f,
     val right: Float = 0f,
     val bottom: Float = 0f,
+    val pageWidth: Float = 0f,
+    val pageHeight: Float = 0f,
 )
 
 fun interface ReadingOrderSource {

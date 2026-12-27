@@ -133,6 +133,16 @@ internal fun joinRuns(runs: List<TextRun>): Joined {
     val sorted = runs.sortedBy { it.left }
     val inferred = assembleRuns(sorted, inferGaps = true, honorMarks = true)
     if (!mostlyLetterFragments(inferred.text)) return inferred
+    val em = sorted.map { it.fontSize }.sorted().let { fonts -> if (fonts.isEmpty()) 12f else fonts[fonts.size / 2] }
+    val gaps = buildList {
+        var previous: TextRun? = null
+        for (run in sorted) {
+            val prior = previous
+            if (prior != null) add(run.left - prior.right)
+            previous = run
+        }
+    }
+    if (!uniformlyTracked(sorted, gaps, trackingCeiling(gaps, em))) return inferred
     return assembleRuns(sorted, inferGaps = true, honorMarks = false)
 }
 
@@ -142,13 +152,13 @@ private fun assembleRuns(sorted: List<TextRun>, inferGaps: Boolean, honorMarks: 
         var previous: TextRun? = null
         for (run in sorted) {
             val prior = previous
-            if (prior != null && !run.spaceBefore) add(run.left - prior.right)
+            if (prior != null) add(run.left - prior.right)
             previous = run
         }
     }
-    val letterGaps = gaps.filter { it in 0f..(em * 0.2f) }
-    val medianLetter = letterGaps.sorted().let { values -> if (values.isEmpty()) 0f else values[values.size / 2] }
-    val threshold = max(em * 0.27f, if (medianLetter > 0f) medianLetter * 2.2f else em * 0.27f)
+    val trackingLimit = trackingCeiling(gaps, em)
+    val wordLimit = wordThreshold(gaps, em)
+    val trackedLine = uniformlyTracked(sorted, gaps, trackingLimit)
     val builder = StringBuilder()
     val pieces = mutableListOf<Piece>()
     var previous: TextRun? = null
@@ -156,8 +166,10 @@ private fun assembleRuns(sorted: List<TextRun>, inferGaps: Boolean, honorMarks: 
         val piece = run.text.trim()
         if (piece.isEmpty()) continue
         val prior = previous
-        val marked = honorMarks && run.spaceBefore
-        if (prior != null && (marked || (inferGaps && run.left - prior.right > threshold))) {
+        val gap = if (prior == null) 0f else run.left - prior.right
+        val tracking = trackedLine && prior != null && gap <= trackingLimit
+        val marked = honorMarks && run.spaceBefore && !tracking
+        if (prior != null && (marked || (inferGaps && gap > wordLimit))) {
             builder.append(' ')
         }
         val start = builder.length
@@ -168,11 +180,38 @@ private fun assembleRuns(sorted: List<TextRun>, inferGaps: Boolean, honorMarks: 
     return Joined(builder.toString(), pieces)
 }
 
+private fun uniformlyTracked(runs: List<TextRun>, gaps: List<Float>, trackingLimit: Float): Boolean {
+    val letters = runs.filter { run -> run.text.any { it.isLetter() } }
+    if (letters.size < 4) return false
+    if (letters.any { abs(it.rotation) >= 30f }) return false
+    if (letters.count { it.text.length == 1 } * 4 < letters.size * 3) return false
+    val positive = gaps.filter { it >= 0f }
+    if (positive.size < 3) return false
+    val trackingGaps = positive.filter { it <= trackingLimit }
+    if (trackingGaps.size * 5 < positive.size * 4) return false
+    val median = trackingGaps.sorted()[trackingGaps.size / 2]
+    return trackingGaps.all { abs(it - median) <= max(median * 0.65f, 1.4f) }
+}
+
+private fun trackingCeiling(gaps: List<Float>, em: Float): Float {
+    val tracked = gaps.filter { it in 0f..(em * 0.22f) }.sorted()
+    val median = if (tracked.isEmpty()) 0f else tracked[tracked.size / 2]
+    return max(em * 0.12f, if (median > 0f) median * 1.6f else em * 0.12f)
+}
+
+private fun wordThreshold(gaps: List<Float>, em: Float): Float {
+    val letterGaps = gaps.filter { it in 0f..(em * 0.2f) }
+    val medianLetter = letterGaps.sorted().let { values -> if (values.isEmpty()) 0f else values[values.size / 2] }
+    return max(em * 0.27f, if (medianLetter > 0f) medianLetter * 2.2f else em * 0.27f)
+}
+
 private fun mostlyLetterFragments(text: String): Boolean {
     val tokens = text.split(' ').filter { token -> token.any { it.isLetter() } }
-    if (tokens.size < 5) return false
+    if (tokens.size < 3) return false
     val letters = tokens.map { token -> token.count { it.isLetter() } }
+    val singles = letters.count { it == 1 }
     val short = letters.count { it <= 2 }
     val average = letters.sum().toFloat() / letters.size
-    return short * 10 >= tokens.size * 7 && average <= 2f
+    if (tokens.size < 5) return singles * 2 >= tokens.size && average <= 4f
+    return short * 10 >= tokens.size * 7 && average <= 2.4f
 }

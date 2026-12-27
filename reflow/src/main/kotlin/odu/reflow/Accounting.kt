@@ -3,14 +3,20 @@ package odu.reflow
 object ReflowCheck {
     fun conserves(pages: List<PageText>, blocks: List<ReadingBlock>): Boolean {
         val input = bag(pages.flatMap { it.runs }.joinToString("") { it.text })
-        val removed = removedMarginCharacters(pages)
+        val cardPages = pages.filter { classifyPage(it) != PageKind.Prose }.map { it.pageIndex }.toSet()
+        val removed = removedMarginCharacters(pages.filter { it.pageIndex !in cardPages })
         val output = bag(blocks.joinToString("") { it.text })
         val expected = subtract(input, removed)
         return expected == output
     }
 
     fun imagesMatch(pages: List<PageText>, blocks: List<ReadingBlock>): Boolean {
-        return pages.sumOf { it.images.size } == blocks.count { it.style == BlockStyle.Image }
+        for (page in pages) {
+            val pageBlocks = blocks.filter { it.pageIndex == page.pageIndex }
+            if (pageBlocks.size == 1 && isFullPageRegion(pageBlocks.single(), page)) continue
+            if (page.images.size != pageBlocks.count { it.style == BlockStyle.Image }) return false
+        }
+        return true
     }
 
     fun linksMatch(pages: List<PageText>, blocks: List<ReadingBlock>): Boolean {

@@ -18,14 +18,17 @@ internal fun buildParagraphs(
     val groups = mutableListOf<MutableList<PlacedLine>>()
     for (placed in lines) {
         if (isHeading(placed.line, bodySize, placed.columnRight)) {
-            groups.add(mutableListOf(placed))
+            val current = groups.lastOrNull()
+            if (current != null && canMergeHeading(current, placed, bodySize)) {
+                current.add(placed)
+            } else {
+                groups.add(mutableListOf(placed))
+            }
             continue
         }
         val current = groups.lastOrNull()
         val previous = current?.lastOrNull()
-        val currentIsHeading = current != null &&
-            current.size == 1 &&
-            isHeading(current.first().line, bodySize, current.first().columnRight)
+        val currentIsHeading = current != null && current.all { isHeading(it.line, bodySize, it.columnRight) }
         val bulletLead = previous != null && isBulletText(previous.line.text)
         if (current == null || previous == null || currentIsHeading || (!bulletLead && shouldBreak(previous, placed, medianWidth))) {
             groups.add(mutableListOf(placed))
@@ -44,7 +47,7 @@ private fun toBlock(
 ): ReadingBlock? {
     val joined = joinLines(group.map { it.line }, words)
     if (joined.text.isBlank()) return null
-    val heading = group.size == 1 && isHeading(group.first().line, bodySize, group.first().columnRight)
+    val heading = group.isNotEmpty() && group.all { isHeading(it.line, bodySize, it.columnRight) }
     val level = when {
         !heading -> 0
         group.first().line.fontSize >= bodySize * 1.5f -> 1
@@ -74,6 +77,17 @@ private fun isHeading(line: Line, bodySize: Float, columnRight: Float): Boolean 
     if (letters < 3) return false
     val short = line.right < columnRight - line.fontSize * 2f || line.text.length <= 80
     return line.fontSize >= bodySize * 1.2f && line.text.length <= 80 && short
+}
+
+private fun canMergeHeading(group: List<PlacedLine>, next: PlacedLine, bodySize: Float): Boolean {
+    if (group.isEmpty() || group.any { !isHeading(it.line, bodySize, it.columnRight) }) return false
+    val previous = group.last()
+    if (previous.line.pageIndex != next.line.pageIndex) return false
+    if (abs(previous.line.fontSize - next.line.fontSize) > 0.8f) return false
+    val gap = next.line.top - previous.line.bottom
+    if (gap > previous.line.fontSize * 0.85f) return false
+    if (gap < -previous.line.fontSize * 0.45f) return false
+    return overlapsHorizontally(previous.line, next.line) || abs(previous.line.left - next.line.left) <= previous.line.fontSize
 }
 
 private fun shouldBreak(previous: PlacedLine, next: PlacedLine, medianWidth: Float): Boolean {
