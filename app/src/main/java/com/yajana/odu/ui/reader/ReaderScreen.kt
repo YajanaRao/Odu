@@ -2,8 +2,6 @@ package com.yajana.odu.ui.reader
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BasicAlertDialog
@@ -33,7 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -81,7 +77,6 @@ fun ReaderScreen(documentId: String, onBack: () -> Unit) {
     val showTop = showChrome || showSheet
     val showBottom = showChrome && !showSheet && state.pageCount > 0
     val reader = LocalReaderPalette.current
-    val barFade by animateFloatAsState(if (showBottom) 1f else 0f, tween(200), label = "barFade")
 
     Box(
         modifier = Modifier
@@ -106,40 +101,12 @@ fun ReaderScreen(documentId: String, onBack: () -> Unit) {
             )
         }
         if (showLocation) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(96.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.55f to reader.canvas,
-                            1f to reader.canvas,
-                        ),
-                    ),
-            )
             ReadingLocation(
                 pageIndex = state.pageIndex,
                 pageCount = state.pageCount,
                 percent = percent,
                 mode = state.mode,
                 modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
-        if (showBottom || barFade > 0f) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(150.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.45f to reader.canvas.copy(alpha = barFade),
-                            1f to reader.canvas.copy(alpha = barFade),
-                        ),
-                    ),
             )
         }
         Box(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
