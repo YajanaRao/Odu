@@ -61,7 +61,19 @@ class ReadingUxTest {
         compose.waitUntil(20_000) {
             compose.onAllNodesWithTag("cover-ready", useUnmergedTree = true).fetchSemanticsNodes().size >= 2
         }
+        compose.onNodeWithText("Continue reading", substring = true, ignoreCase = true).assertIsDisplayed()
+        compose.onNodeWithText("Library").assertIsDisplayed()
         shot("ux-library")
+
+        compose.onNodeWithText("Tagged notes").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("More options")[1].performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("Open in Reflow").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Open in Page view").assertIsDisplayed()
+        compose.onNodeWithText("Remove from library").assertIsDisplayed()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        compose.waitForIdle()
 
         compose.onNodeWithText("TCS company update").performClick()
         compose.waitUntil(60_000) {
@@ -86,6 +98,7 @@ class ReadingUxTest {
         }
         shot("ux-reader-aa")
 
+        compose.onNodeWithText("Sepia").assertIsDisplayed()
         compose.onNodeWithText("Dark").performClick()
         compose.waitForIdle()
         dismissSheet()

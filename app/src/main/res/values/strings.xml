@@ -1,13 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Odu</string>
+    <string name="app_name_kannada">ಓದು</string>
     <string name="open_link">Open link</string>
     <string name="pdf_link">PDF link</string>
     <string name="choose_pdf">Choose a PDF</string>
     <string name="library_intro">Reflow the words, or keep the original page.</string>
     <string name="library">Library</string>
+    <string name="continue_reading">Continue reading</string>
     <string name="recent_empty">PDFs you open will show up here.</string>
+    <string name="library_empty_title">Your library is empty</string>
     <string name="library_progress">Page %1$d of %2$d</string>
+    <string name="document_count_one">1 document</string>
+    <string name="document_count_many">%1$d documents</string>
+    <string name="scan_only">Scan only</string>
+    <string name="scan_pages_only">Scan · pages only</string>
+    <string name="no_text_layer">No text layer</string>
+    <string name="no_cover">No cover</string>
+    <string name="open_in_reflow">Open in Reflow</string>
+    <string name="open_in_page_view">Open in Page view</string>
+    <string name="remove_from_library">Remove from library</string>
+    <string name="removed_from_library">Removed from library</string>
+    <string name="undo">Undo</string>
+    <string name="smaller_text">Smaller text</string>
+    <string name="larger_text">Larger text</string>
     <string name="remove_document">Remove %1$s</string>
     <string name="back">Back</string>
     <string name="text_settings">Text settings</string>
@@ -32,6 +48,8 @@
     <string name="page_slider">Page position</string>
     <string name="page_status">Page %1$d of %2$d · %3$d%%</string>
     <string name="location_description">Page %1$d of %2$d, %3$d percent</string>
+    <string name="location_reflow">Reflow · %1$d%%</string>
+    <string name="location_page">Page · %1$d%%</string>
     <string name="show_controls">Show reading controls</string>
     <string name="hide_controls">Hide reading controls</string>
     <string name="dismiss">Dismiss</string>
@@ -60,4 +78,5 @@
     <string name="page_of">Page %1$d of %2$d</string>
     <string name="page_image">Page %1$d of %2$d</string>
     <string name="enlarged_figure">Enlarged figure</string>
+    <string name="kept_as_crop">Kept as the original page crop</string>
 </resources>

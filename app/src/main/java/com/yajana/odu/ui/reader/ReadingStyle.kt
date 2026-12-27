@@ -11,8 +11,8 @@ import kotlin.math.roundToInt
 /** About 68 characters at a typical serif width of half an em, inside the 60–75 range. */
 internal const val MeasureEm = 34f
 
-internal const val HeadingScale = 1.2f
-internal const val SubheadingScale = 1.1f
+internal const val HeadingScale = 1.32f
+internal const val SubheadingScale = 1.12f
 internal const val BodyGapEm = 0.75f
 internal const val HeadingGapEm = 1.15f
 internal const val AfterHeadingEm = 0.4f
