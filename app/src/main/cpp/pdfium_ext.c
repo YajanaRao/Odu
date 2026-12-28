@@ -50,6 +50,7 @@ static struct {
     int (*mark_count)(FPDF_PAGEOBJECT);
     FPDF_PAGEOBJECTMARK (*mark_at)(FPDF_PAGEOBJECT, unsigned long);
     int (*mark_int)(FPDF_PAGEOBJECTMARK, const char *, int *);
+    int (*mark_name)(FPDF_PAGEOBJECTMARK, unsigned short *, unsigned long, unsigned long *);
     FPDF_BITMAP (*image_bitmap)(FPDF_PAGEOBJECT);
     void (*bitmap_destroy)(FPDF_BITMAP);
     int (*bitmap_format)(FPDF_BITMAP);
@@ -119,6 +120,7 @@ static void bind_api(void) {
     api.mark_count = symbol(library, "FPDFPageObj_CountMarks");
     api.mark_at = symbol(library, "FPDFPageObj_GetMark");
     api.mark_int = symbol(library, "FPDFPageObjMark_GetParamIntValue");
+    api.mark_name = symbol(library, "FPDFPageObjMark_GetName");
     api.image_bitmap = symbol(library, "FPDFImageObj_GetBitmap");
     api.bitmap_destroy = symbol(library, "FPDFBitmap_Destroy");
     api.bitmap_format = symbol(library, "FPDFBitmap_GetFormat");
@@ -217,6 +219,33 @@ static int object_mcid(FPDF_PAGEOBJECT object) {
         if (mark != NULL && api.mark_int(mark, "MCID", &value)) return value;
     }
     return -1;
+}
+
+static int object_artifact(FPDF_PAGEOBJECT object) {
+    int count;
+    int index;
+    if (api.mark_count == NULL || api.mark_at == NULL || api.mark_name == NULL) return 0;
+    count = api.mark_count(object);
+    for (index = 0; index < count; index++) {
+        unsigned long needed = 0;
+        unsigned short name[16];
+        FPDF_PAGEOBJECTMARK mark = api.mark_at(object, (unsigned long) index);
+        if (mark == NULL || !api.mark_name(mark, NULL, 0, &needed)) continue;
+        if (needed < 18 || needed > sizeof(name)) continue;
+        if (!api.mark_name(mark, name, sizeof(name), &needed)) continue;
+        if ((name[0] == 'A' || name[0] == 'a') &&
+            (name[1] == 'r' || name[1] == 'R') &&
+            (name[2] == 't' || name[2] == 'T') &&
+            (name[3] == 'i' || name[3] == 'I') &&
+            (name[4] == 'f' || name[4] == 'F') &&
+            (name[5] == 'a' || name[5] == 'A') &&
+            (name[6] == 'c' || name[6] == 'C') &&
+            (name[7] == 't' || name[7] == 'T') &&
+            name[8] == 0) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 JNIEXPORT jlong JNICALL Java_com_yajana_odu_pdf_PdfNative_open(JNIEnv *env, jobject thiz, jstring path) {
@@ -345,18 +374,19 @@ static int emit_object(FPDF_PAGEOBJECT object, int object_index, jfloat **values
     if (!api.obj_bounds(object, &left, &bottom, &right, &top)) return 1;
     if (*written >= *capacity) {
         int next = (*capacity == 0) ? 32 : (*capacity * 2);
-        grown = realloc(*values, (size_t) next * 7 * sizeof(jfloat));
+        grown = realloc(*values, (size_t) next * 8 * sizeof(jfloat));
         if (grown == NULL) return 0;
         *values = grown;
         *capacity = next;
     }
-    (*values)[*written * 7] = (jfloat) type;
-    (*values)[*written * 7 + 1] = (jfloat) object_mcid(object);
-    (*values)[*written * 7 + 2] = left;
-    (*values)[*written * 7 + 3] = bottom;
-    (*values)[*written * 7 + 4] = right;
-    (*values)[*written * 7 + 5] = top;
-    (*values)[*written * 7 + 6] = (jfloat) object_index;
+    (*values)[*written * 8] = (jfloat) type;
+    (*values)[*written * 8 + 1] = (jfloat) object_mcid(object);
+    (*values)[*written * 8 + 2] = left;
+    (*values)[*written * 8 + 3] = bottom;
+    (*values)[*written * 8 + 4] = right;
+    (*values)[*written * 8 + 5] = top;
+    (*values)[*written * 8 + 6] = (jfloat) object_index;
+    (*values)[*written * 8 + 7] = (jfloat) object_artifact(object);
     (*written)++;
     return 1;
 }
@@ -381,8 +411,8 @@ JNIEXPORT jfloatArray JNICALL Java_com_yajana_odu_pdf_PdfNative_objects(JNIEnv *
             return NULL;
         }
     }
-    array = (*env)->NewFloatArray(env, written * 7);
-    if (array != NULL && written > 0) (*env)->SetFloatArrayRegion(env, array, 0, written * 7, values);
+    array = (*env)->NewFloatArray(env, written * 8);
+    if (array != NULL && written > 0) (*env)->SetFloatArrayRegion(env, array, 0, written * 8, values);
     free(values);
     api.close_page(page);
     return array;

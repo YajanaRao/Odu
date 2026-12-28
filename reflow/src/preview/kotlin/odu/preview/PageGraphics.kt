@@ -148,6 +148,10 @@ private class GraphicsCollector(
     }
 }
 
+internal fun isArtifactTag(tag: COSName?): Boolean {
+    return tag?.name.equals("Artifact", ignoreCase = true)
+}
+
 internal fun mcidOf(properties: COSDictionary?): Int? {
     if (properties == null) return null
     val value = properties.getDictionaryObject(COSName.MCID) ?: return null

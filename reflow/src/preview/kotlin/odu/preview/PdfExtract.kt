@@ -83,6 +83,7 @@ private class GlyphStripper(
     private var spaceBefore = false
     private var previous: TextRun? = null
     private val mcidStack = ArrayDeque<Int>()
+    private val artifactStack = ArrayDeque<Boolean>()
 
     fun read(document: PDDocument, pageIndex: Int): GlyphRead {
         sortByPosition = false
@@ -93,12 +94,16 @@ private class GlyphStripper(
     }
 
     override fun beginMarkedContentSequence(tag: COSName?, properties: COSDictionary?) {
-        mcidStack.addLast(mcidOf(properties) ?: mcidStack.lastOrNull() ?: -1)
+        val artifact = isArtifactTag(tag) || artifactStack.lastOrNull() == true
+        artifactStack.addLast(artifact)
+        val marked = mcidOf(properties)
+        mcidStack.addLast(marked ?: if (artifact) -1 else mcidStack.lastOrNull() ?: -1)
         super.beginMarkedContentSequence(tag, properties)
     }
 
     override fun endMarkedContentSequence() {
         if (mcidStack.isNotEmpty()) mcidStack.removeLast()
+        if (artifactStack.isNotEmpty()) artifactStack.removeLast()
         super.endMarkedContentSequence()
     }
 
@@ -131,6 +136,7 @@ private class GlyphStripper(
             mcid = mcidStack.lastOrNull() ?: -1,
             spaceBefore = spaceBefore,
             rotation = rotation,
+            artifact = artifactStack.lastOrNull() == true,
         )
         runs += run
         previous = run

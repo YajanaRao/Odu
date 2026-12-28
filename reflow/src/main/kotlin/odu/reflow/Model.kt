@@ -17,6 +17,8 @@ data class TextRun(
     val spaceBefore: Boolean = false,
     /** Clockwise-independent rotation in degrees. 0 is upright Latin text. */
     val rotation: Float = 0f,
+    /** True when the run sits inside a PDF Artifact marked-content sequence. */
+    val artifact: Boolean = false,
 ) {
     val width: Float get() = right - left
     val height: Float get() = (bottom - top).coerceAtLeast(fontSize * 0.6f)

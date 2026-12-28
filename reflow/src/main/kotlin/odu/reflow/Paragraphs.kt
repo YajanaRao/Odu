@@ -110,15 +110,34 @@ internal fun joinContinuedParagraphs(pages: List<PageText>, blocks: List<Reading
     val linesByPage = dropMarginLines(pages.map { page -> page to readingLines(page) })
         .associate { (page, lines) -> page.pageIndex to lines }
     val joined = mutableListOf<ReadingBlock>()
+    val endLines = mutableListOf<Line?>()
     for (block in blocks) {
-        val previous = joined.lastOrNull()
-        if (previous != null && continuesParagraph(previous, block, linesByPage)) {
-            joined[joined.lastIndex] = mergeParagraphs(previous, block)
+        val previousIndex = continuedParagraphIndex(joined, endLines, block, linesByPage)
+        if (previousIndex >= 0) {
+            joined[previousIndex] = mergeParagraphs(joined[previousIndex], block)
+            endLines[previousIndex] = lastLineOf(block, linesByPage[block.pageIndex].orEmpty())
         } else {
             joined += block
+            endLines += lastLineOf(block, linesByPage[block.pageIndex].orEmpty())
         }
     }
     return joined
+}
+
+private fun continuedParagraphIndex(
+    joined: List<ReadingBlock>,
+    endLines: List<Line?>,
+    next: ReadingBlock,
+    linesByPage: Map<Int, List<Line>>,
+): Int {
+    if (next.style != BlockStyle.Body) return -1
+    for (index in joined.lastIndex downTo 0) {
+        val previous = joined[index]
+        if (previous.style == BlockStyle.Image) continue
+        if (continuesParagraph(previous, endLines[index], next, linesByPage)) return index
+        return -1
+    }
+    return -1
 }
 
 private fun continuesAcrossPages(previous: PlacedLine, next: PlacedLine): Boolean {
@@ -135,14 +154,15 @@ private fun continuesAcrossPages(previous: PlacedLine, next: PlacedLine): Boolea
 
 private fun continuesParagraph(
     previous: ReadingBlock,
+    last: Line?,
     next: ReadingBlock,
     linesByPage: Map<Int, List<Line>>,
 ): Boolean {
     if (previous.style != BlockStyle.Body || next.style != BlockStyle.Body) return false
-    if (next.pageIndex != previous.pageIndex + 1) return false
-    val previousLines = linesByPage[previous.pageIndex].orEmpty()
+    if (last == null) return false
+    if (next.pageIndex != last.pageIndex + 1) return false
+    val previousLines = linesByPage[last.pageIndex].orEmpty()
     val nextLines = linesByPage[next.pageIndex].orEmpty()
-    val last = lastLineOf(previous, previousLines) ?: return false
     val first = firstLineOf(next, nextLines) ?: return false
     if (abs(last.fontSize - first.fontSize) > 0.8f) return false
     if (!overlapsHorizontally(last, first)) return false
@@ -211,6 +231,11 @@ internal fun joinLines(lines: List<Line>, words: Map<String, Int>): Joined {
             if (endsWithBreakHyphen(builder) && Dehyphen.dropBreakHyphen(builder, joined.text, words)) {
                 builder.deleteAt(builder.lastIndex)
                 if (builder.lastOrNull() == '\u00AD') builder.deleteAt(builder.lastIndex)
+            } else if (endsWithBreakHyphen(builder) && Dehyphen.keepBreakHyphen(builder, joined.text, words)) {
+                if (builder.lastOrNull() == '\u00AD') {
+                    builder.deleteAt(builder.lastIndex)
+                    builder.append('-')
+                }
             } else {
                 builder.append(' ')
             }

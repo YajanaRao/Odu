@@ -75,7 +75,7 @@ private fun blocksForPage(page: PageText, kept: Set<TextRun>): List<ReadingBlock
     val tableRuns = tables.flatMap { it.runs }.toSet()
     val figures = findFigures(page, tableRuns)
     val figureRuns = figures.flatMap { it.runs }.toSet()
-    val prose = page.runs.filter { it in kept && it !in tableRuns && it !in figureRuns && it.text.isNotBlank() }
+    val prose = page.runs.filter { it in kept && it !in tableRuns && it !in figureRuns && it.text.isNotBlank() && !it.artifact }
     val fixed = tables.map { regionBlock(page, it) } +
         figures.map { figureBlock(page, it) } +
         page.images.map { imageBlock(page, it) }
@@ -137,18 +137,29 @@ private fun joinHyphenBreaks(blocks: List<ReadingBlock>): List<ReadingBlock> {
     for (block in blocks) {
         for (word in block.text.split(Regex("\\s+"))) {
             val token = word.trim { !it.isLetterOrDigit() && it != '-' }.lowercase()
-            if (token.isNotEmpty()) words[token] = (words[token] ?: 0) + 1
+            if (token.isEmpty()) continue
+            words[token] = (words[token] ?: 0) + 1
+            val stem = token.trimEnd('-', '\u00AD')
+            if (stem.isNotEmpty() && stem != token) words[stem] = (words[stem] ?: 0) + 1
         }
     }
     val joined = mutableListOf<ReadingBlock>()
     for (block in blocks) {
         val previous = joined.lastOrNull()
-        if (previous != null && continuesHyphen(previous, block) &&
-            Dehyphen.dropBreakHyphen(previous.text, block.text, words)
-        ) {
+        val hyphenJoin = previous != null && continuesHyphen(previous, block)
+        if (hyphenJoin && Dehyphen.dropBreakHyphen(previous.text, block.text, words)) {
             val samePage = previous.pageIndex == block.pageIndex
             joined[joined.lastIndex] = previous.copy(
-                text = stitch(previous.text, block.text),
+                text = stitch(previous.text, block.text, keepHyphen = false),
+                left = minOf(previous.left, block.left),
+                right = maxOf(previous.right, block.right),
+                top = if (samePage) minOf(previous.top, block.top) else previous.top,
+                bottom = if (samePage) maxOf(previous.bottom, block.bottom) else previous.bottom,
+            )
+        } else if (hyphenJoin && Dehyphen.keepBreakHyphen(previous.text, block.text, words)) {
+            val samePage = previous.pageIndex == block.pageIndex
+            joined[joined.lastIndex] = previous.copy(
+                text = stitch(previous.text, block.text, keepHyphen = true),
                 left = minOf(previous.left, block.left),
                 right = maxOf(previous.right, block.right),
                 top = if (samePage) minOf(previous.top, block.top) else previous.top,
@@ -182,8 +193,12 @@ private fun endsWithBreakHyphen(text: String): Boolean {
     return last == '-' || last == '\u00AD'
 }
 
-private fun stitch(previous: String, next: String): String {
+private fun stitch(previous: String, next: String, keepHyphen: Boolean): String {
     val base = previous.trimEnd()
+    if (keepHyphen) {
+        val kept = if (base.endsWith('\u00AD')) base.dropLast(1) + "-" else base
+        return kept + next.trimStart()
+    }
     val trimmed = if (base.endsWith('\u00AD')) base.dropLast(1) else base.dropLast(1)
     return trimmed + next.trimStart()
 }

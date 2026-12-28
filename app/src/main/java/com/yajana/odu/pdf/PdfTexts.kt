@@ -37,12 +37,21 @@ object PdfTexts {
                     val box = topLeft(mark.left, mark.bottom, mark.right, mark.top, page)
                     mark.copy(left = box.left, top = box.top, right = box.right, bottom = box.bottom)
                 }
+                val artifacts = native.artifacts.map { mark ->
+                    val box = topLeft(mark.left, mark.bottom, mark.right, mark.top, page)
+                    mark.copy(left = box.left, top = box.top, right = box.right, bottom = box.bottom)
+                }
                 val frames = native.frames.map { frame ->
                     val box = topLeft(frame.left, frame.bottom, frame.right, frame.top, page)
                     PageFrame(box.left, box.top, box.right, box.bottom)
                 }
                 page.copy(
-                    runs = page.runs.map { run -> run.copy(mcid = mcidFor(run, marks)) },
+                    runs = page.runs.map { run ->
+                        run.copy(
+                            mcid = mcidFor(run, marks),
+                            artifact = artifactFor(run, artifacts),
+                        )
+                    },
                     images = convertedImages,
                     structure = native.structure,
                     frames = frames,
@@ -170,6 +179,14 @@ object PdfTexts {
             .minByOrNull { (it.right - it.left) * (it.bottom - it.top) }
             ?.mcid
             ?: -1
+    }
+
+    private fun artifactFor(run: TextRun, artifacts: List<MarkedBox>): Boolean {
+        val centerX = run.centerX
+        val centerY = run.centerY
+        return artifacts.any { mark ->
+            centerX in mark.left..mark.right && centerY in mark.top..mark.bottom
+        }
     }
 
     private fun topLeft(left: Float, bottom: Float, right: Float, top: Float, page: PageText): Box {

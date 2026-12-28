@@ -102,7 +102,7 @@ class ReflowCache(private val library: Library) {
     }
 }
 
-internal const val REFLOW_CACHE_VERSION = 3
+internal const val REFLOW_CACHE_VERSION = 4
 
 internal fun cacheCurrent(json: JSONObject, length: Long, modified: Long): Boolean {
     if (json.optInt("version", 0) != REFLOW_CACHE_VERSION) return false
