@@ -80,7 +80,7 @@ class ReadingOrderTest {
     }
 
     @Test
-    fun keepsPageNumbersThatAreNotTheSameText() {
+    fun dropsPageNumbersThatChangeEachPage() {
         val pages = listOf(1, 2, 3).map { number ->
             page(
                 number - 1,
@@ -90,13 +90,12 @@ class ReadingOrderTest {
             )
         }
 
-        val text = ReadingOrder.build(pages).joinToString(" ") { it.text }
+        val blocks = ReadingOrder.build(pages)
+        val text = blocks.joinToString(" ") { it.text }
 
+        assertEquals(listOf("Section 1 text.", "Section 2 text.", "Section 3 text."), blocks.map { it.text })
         assertTrue(text.contains("Section 1 text."))
-        assertTrue(text.contains(" 1") || text.endsWith("1") || text.contains("1 "))
-        assertTrue(text.contains("2"))
-        assertTrue(text.contains("3"))
-        assertTrue(ReflowCheck.conserves(pages, ReadingOrder.build(pages)))
+        assertTrue(ReflowCheck.conserves(pages, blocks))
     }
 
     @Test

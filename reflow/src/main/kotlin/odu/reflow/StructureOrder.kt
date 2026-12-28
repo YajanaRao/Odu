@@ -24,6 +24,7 @@ private fun walk(
 ) {
     val mcids = descendantMcids(node)
     when (node.type) {
+        "Artifact", "artifact" -> take(page, mcids, used)
         "Table" -> blocks += tableBlocks(page, take(page, mcids, used))
         "Figure" -> figureFrom(page, take(page, mcids, used), node, usedImages)?.let { blocks += it }
         else -> {
@@ -154,6 +155,24 @@ private fun imageBlock(pageIndex: Int, image: PageImage): ReadingBlock {
 private fun overlaps(run: TextRun, left: Float, top: Float, right: Float, bottom: Float): Boolean {
     return minOf(run.right, right) - maxOf(run.left, left) > 0f &&
         minOf(run.bottom, bottom) - maxOf(run.top, top) > 0f
+}
+
+internal fun artifactRuns(page: PageText): Set<TextRun> {
+    val ids = artifactMcids(page.structure)
+    if (ids.isEmpty()) return emptySet()
+    return page.runs.filter { it.mcid in ids }.toSet()
+}
+
+private fun artifactMcids(node: StructureNode?): Set<Int> {
+    if (node == null) return emptySet()
+    val ids = mutableSetOf<Int>()
+    fun walk(current: StructureNode, underArtifact: Boolean) {
+        val artifact = underArtifact || current.type.equals("Artifact", ignoreCase = true)
+        if (artifact) ids += current.mcids
+        current.children.forEach { walk(it, artifact) }
+    }
+    walk(node, false)
+    return ids
 }
 
 private fun isHeading(type: String): Boolean = type == "H" || type.matches(Regex("H[1-6]"))
