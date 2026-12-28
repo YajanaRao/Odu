@@ -1,0 +1,13 @@
+page 1
+body
+  Read the note.
+body
+  See the next page.
+image
+  p0-i0
+region
+  A B C D E F G H I
+
+page 2
+body
+  Second page body.
