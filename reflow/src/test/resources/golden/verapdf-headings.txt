@@ -1,0 +1,7 @@
+page 1
+heading 1
+  Heading
+body
+  Each node in the tag tree shall contain at most one child H tag.
+heading 1
+  Heading

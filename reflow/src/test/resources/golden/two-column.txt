@@ -1,0 +1,9 @@
+page 1
+body
+  Left column begins here.
+body
+  Right column begins here.
+body
+  Left column continues.
+body
+  Right column continues.

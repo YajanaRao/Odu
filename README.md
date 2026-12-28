@@ -30,6 +30,14 @@ Reading-order tests alone:
 ./gradlew :reflow:test
 ```
 
+JVM preview of a PDF, without an emulator:
+
+```bash
+./gradlew :reflow:preview -Ppdf=/path/or/https://example.com/file.pdf -Ppages=1-4 -Pout=build/reflow-preview
+```
+
+`-Ppages` accepts a range or a list such as `1,3`. The task writes `index.html`, original page PNGs, and `blocks.txt`. `:reflow:test` also reflows the checked-in sample PDFs, including pages 1–4 of a Carysil earnings-call transcript, and compares the block dump with the goldens under `reflow/src/test/resources/golden`.
+
 ## CI
 
 GitHub Actions runs the unit tests and builds the debug APK on every push and pull request. The APK is the `odu-debug` artifact. A second job boots an emulator, runs the extraction checks on the sample PDFs, and uploads `odu-reflow-screenshots`, `odu-icon-preview`, and `odu-ux-screenshots`.

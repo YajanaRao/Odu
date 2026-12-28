@@ -1,0 +1,1 @@
+JVM reflow fixtures. `carysil-pages-1-4.pdf` is pages 1–4 of the Carysil Limited earnings-call transcript. The other files are copies of the compact samples already used by the Android instrumented tests.

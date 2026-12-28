@@ -1,0 +1,21 @@
+page 1
+body
+  TCS company update
+body
+  Broker note · March 2026
+body
+  Discretionary programs remain under review, and the demand picture has not materially shifted since last quarter.
+body
+  Pricing power held in the core book.
+body
+  Deal slippage is limited to two accounts.
+body
+  What to watch next quarter: Whether North America growth persists. Demand without nearterm value scrutiny.
+body
+  The pace of hiring is steady. Backlog covers two quarters.
+body
+  Key risk
+body
+  A pause in North America would slow the quarter.
+region
+  Metric Value Change Revenue 12.4 +8% Margin 24.1 +1pt Bookings 9.8 -3%

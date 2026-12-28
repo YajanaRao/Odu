@@ -1,0 +1,5 @@
+page 1
+heading 1
+  Tagged title
+body
+  Tagged body comes first on the page.
