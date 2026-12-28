@@ -14,10 +14,8 @@ object TaggedReadingOrder : ReadingOrderSource {
 object ReadingOrder {
     fun build(pages: List<PageText>): List<ReadingBlock> {
         val sorted = pages.sortedBy { it.pageIndex }
-        val tagged = sorted.map { page ->
-            val blocks = taggedPage(page)
-            if (blocks != null && tagsReliable(page, blocks)) blocks else null
-        }
+        val dropped = droppedMarginRuns(sorted)
+        val tagged = sorted.map { page -> reliableTaggedPage(page, dropped[page.pageIndex].orEmpty()) }
         val blocks = when {
             tagged.all { it == null } -> positionBuild(sorted)
             tagged.all { it != null } -> tagged.flatMap { it.orEmpty() }
@@ -28,8 +26,16 @@ object ReadingOrder {
                 }
             }
         }
-        return assignLinks(sorted, stampPages(sorted, replacePageCards(sorted, joinHyphenBreaks(blocks))))
+        val ordered = stampPages(sorted, replacePageCards(sorted, joinHyphenBreaks(blocks)))
+        return joinContinuedParagraphs(sorted, assignLinks(sorted, ordered))
     }
+}
+
+internal fun reliableTaggedPage(page: PageText, dropped: Set<TextRun>): List<ReadingBlock>? {
+    val skip = dropped + artifactRuns(page)
+    val prepared = page.copy(runs = page.runs.filter { it !in skip })
+    val blocks = taggedPage(prepared) ?: return null
+    return if (tagsReliable(prepared, blocks)) blocks else null
 }
 
 internal fun tagsReliable(page: PageText, blocks: List<ReadingBlock>): Boolean {

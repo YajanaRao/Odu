@@ -95,7 +95,7 @@ private fun shouldBreak(previous: PlacedLine, next: PlacedLine, medianWidth: Flo
     val after = next.line
     if (abs(before.fontSize - after.fontSize) > 0.8f) return true
     if (!overlapsHorizontally(before, after)) return true
-    if (before.pageIndex != after.pageIndex) return !endsWithBreakHyphen(before.text)
+    if (before.pageIndex != after.pageIndex) return !continuesAcrossPages(previous, next)
     val gap = after.top - before.bottom
     if (gap < -before.fontSize * 0.25f) return true
     if (gap > before.fontSize * 1.05f) return true
@@ -103,6 +103,96 @@ private fun shouldBreak(previous: PlacedLine, next: PlacedLine, medianWidth: Flo
     val short = before.width < unwrapWidth && before.right < previous.columnRight - before.fontSize * 2.4f
     if (short && !endsWithBreakHyphen(before.text)) return true
     return false
+}
+
+internal fun joinContinuedParagraphs(pages: List<PageText>, blocks: List<ReadingBlock>): List<ReadingBlock> {
+    if (blocks.size < 2) return blocks
+    val linesByPage = dropMarginLines(pages.map { page -> page to readingLines(page) })
+        .associate { (page, lines) -> page.pageIndex to lines }
+    val joined = mutableListOf<ReadingBlock>()
+    for (block in blocks) {
+        val previous = joined.lastOrNull()
+        if (previous != null && continuesParagraph(previous, block, linesByPage)) {
+            joined[joined.lastIndex] = mergeParagraphs(previous, block)
+        } else {
+            joined += block
+        }
+    }
+    return joined
+}
+
+private fun continuesAcrossPages(previous: PlacedLine, next: PlacedLine): Boolean {
+    val before = previous.line
+    val after = next.line
+    if (after.pageIndex != before.pageIndex + 1) return false
+    if (endsWithBreakHyphen(before.text)) return true
+    if (!reachesColumnRight(previous)) return false
+    if (endsSentence(before.text)) return false
+    val sameLeft = abs(before.left - after.left) <= before.fontSize
+    val lowercaseStart = after.text.firstOrNull { !it.isWhitespace() }?.isLowerCase() == true
+    return sameLeft || lowercaseStart
+}
+
+private fun continuesParagraph(
+    previous: ReadingBlock,
+    next: ReadingBlock,
+    linesByPage: Map<Int, List<Line>>,
+): Boolean {
+    if (previous.style != BlockStyle.Body || next.style != BlockStyle.Body) return false
+    if (next.pageIndex != previous.pageIndex + 1) return false
+    val previousLines = linesByPage[previous.pageIndex].orEmpty()
+    val nextLines = linesByPage[next.pageIndex].orEmpty()
+    val last = lastLineOf(previous, previousLines) ?: return false
+    val first = firstLineOf(next, nextLines) ?: return false
+    if (abs(last.fontSize - first.fontSize) > 0.8f) return false
+    if (!overlapsHorizontally(last, first)) return false
+    val columnRight = max(columnRightFor(last, previousLines), columnRightFor(first, nextLines))
+    return continuesAcrossPages(PlacedLine(last, columnRight), PlacedLine(first, first.right))
+}
+
+private fun lastLineOf(block: ReadingBlock, lines: List<Line>): Line? {
+    return lines.filter { line -> overlapsBlock(line, block) }.maxByOrNull { it.bottom }
+}
+
+private fun firstLineOf(block: ReadingBlock, lines: List<Line>): Line? {
+    return lines.filter { line -> overlapsBlock(line, block) }.minByOrNull { it.top }
+}
+
+private fun overlapsBlock(line: Line, block: ReadingBlock): Boolean {
+    val horizontal = min(line.right, block.right) - max(line.left, block.left)
+    val vertical = min(line.bottom, block.bottom) - max(line.top, block.top)
+    return horizontal > 0f && vertical > 0f
+}
+
+private fun columnRightFor(line: Line, lines: List<Line>): Float {
+    val column = lines.filter { other -> overlapsHorizontally(line, other) }
+    return column.maxOfOrNull { it.right } ?: line.right
+}
+
+private fun mergeParagraphs(previous: ReadingBlock, next: ReadingBlock): ReadingBlock {
+    val prefix = previous.text.trimEnd()
+    val suffix = next.text.trimStart()
+    val text = "$prefix $suffix"
+    val shift = prefix.length + 1
+    return previous.copy(
+        text = text,
+        links = previous.links + next.links.map { link ->
+            link.copy(start = link.start + shift, end = link.end + shift)
+        },
+        left = minOf(previous.left, next.left),
+        right = maxOf(previous.right, next.right),
+    )
+}
+
+private fun reachesColumnRight(placed: PlacedLine): Boolean {
+    val line = placed.line
+    return line.right >= placed.columnRight - line.fontSize * 2.4f
+}
+
+private fun endsSentence(text: String): Boolean {
+    val trimmed = text.trimEnd().trimEnd('"', '\'', '”', '’', ')', ']')
+    val last = trimmed.lastOrNull() ?: return false
+    return last == '.' || last == '!' || last == '?'
 }
 
 private fun overlapsHorizontally(first: Line, second: Line): Boolean {

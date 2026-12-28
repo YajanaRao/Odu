@@ -13,10 +13,12 @@ class ReflowCacheTest {
             .put("modified", 44L)
             .put("blocks", org.json.JSONArray())
         val previous = JSONObject(stale.toString()).put("version", 1)
+        val outdated = JSONObject(stale.toString()).put("version", 2)
         val current = JSONObject(stale.toString()).put("version", REFLOW_CACHE_VERSION)
 
         assertFalse(cacheCurrent(stale, 1200L, 44L))
         assertFalse(cacheCurrent(previous, 1200L, 44L))
+        assertFalse(cacheCurrent(outdated, 1200L, 44L))
         assertTrue(cacheCurrent(current, 1200L, 44L))
         assertFalse(cacheCurrent(current, 1201L, 44L))
     }

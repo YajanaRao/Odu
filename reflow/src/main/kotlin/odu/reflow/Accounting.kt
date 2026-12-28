@@ -4,7 +4,7 @@ object ReflowCheck {
     fun conserves(pages: List<PageText>, blocks: List<ReadingBlock>): Boolean {
         val input = bag(pages.flatMap { it.runs }.joinToString("") { it.text })
         val cardPages = pages.filter { classifyPage(it) != PageKind.Prose }.map { it.pageIndex }.toSet()
-        val removed = removedMarginCharacters(pages.filter { it.pageIndex !in cardPages })
+        val removed = removedFlowCharacters(pages.filter { it.pageIndex !in cardPages })
         val output = bag(blocks.joinToString("") { it.text })
         val expected = subtract(input, removed)
         return expected == output

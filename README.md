@@ -4,7 +4,7 @@ Odu (Kannada for "read") is an Android PDF reader, licensed under Apache-2.0. It
 
 Open a PDF by pasting a link, choosing a file, or using Android's Open with and Share actions. Recent documents keep the place you stopped. Font size, and light, dark, and sepia themes, are remembered. Text is extracted on the phone with [PdfiumAndroidKt](https://github.com/johngray1965/PdfiumAndroidKt) (Apache-2.0). Pages are drawn with Android's `PdfRenderer`. There is no server in between.
 
-The reading-order logic lives in the `reflow` module. It has no Android dependencies. When a PDF has a usable structure tree, that order is used. Otherwise glyphs are grouped into lines by baseline, spaces are inferred from the gaps, lines unwrap into paragraphs, a real column gutter is read left then right, and a repeated header or footer is removed only when the same text appears on more than one page. A grid that would be unsafe to reflow is kept as a crop of the original page. Figures and links stay in the reading order.
+The reading-order logic lives in the `reflow` module. It has no Android dependencies. When a PDF has a usable structure tree, that order is used. Otherwise glyphs are grouped into lines by baseline, spaces are inferred from the gaps, lines unwrap into paragraphs, a real column gutter is read left then right, and a repeated header, footer, or page number is removed when the same margin band appears on more than one page. Paragraphs that continue across a page break are joined after those margins are cleared. A grid that would be unsafe to reflow is kept as a crop of the original page. Figures and links stay in the reading order.
 
 ## Credits and inspiration
 
