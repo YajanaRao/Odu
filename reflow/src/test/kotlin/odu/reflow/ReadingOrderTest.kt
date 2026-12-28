@@ -330,6 +330,45 @@ class ReadingOrderTest {
         val text = ReadingOrder.build(listOf(page)).joinToString(" ") { it.text }
 
         assertTrue(text.contains("well-known"))
+        assertFalse(text.contains("well- known"))
+        assertFalse(text.contains("wellknown"))
+    }
+
+    @Test
+    fun keepsHyphensOnCompoundWordsBrokenAcrossLines() {
+        val page = page(
+            0,
+            run("This conference call may contain forward-", 48f, 140f, width = 360f),
+            run("looking statements about the company.", 48f, 162f, width = 340f),
+            run("Press star then zero on your touch-", 48f, 200f, width = 340f),
+            run("tone phone to ask a question.", 48f, 222f, width = 300f),
+            run("A well-known result still keeps its hyphen.", 48f, 260f, width = 340f),
+        )
+
+        val text = ReadingOrder.build(listOf(page)).joinToString(" ") { it.text }
+
+        assertTrue(text.contains("forward-looking"), text)
+        assertTrue(text.contains("touch-tone"), text)
+        assertFalse(text.contains("forwardlooking"), text)
+        assertFalse(text.contains("touchtone"), text)
+        assertFalse(text.contains("forward- looking"), text)
+        assertFalse(text.contains("touch- tone"), text)
+    }
+
+    @Test
+    fun stillJoinsAMidWordLineBreakHyphen() {
+        val page = page(
+            0,
+            run("The commit-", 48f, 140f, width = 200f),
+            run("tee met today after the transcript.", 48f, 162f, width = 280f),
+            run("Please read the transcript.", 48f, 200f, width = 220f),
+        )
+
+        val text = ReadingOrder.build(listOf(page)).joinToString(" ") { it.text }
+
+        assertTrue(text.contains("committee met today"), text)
+        assertFalse(text.contains("commit-tee"), text)
+        assertFalse(text.contains("commit- tee"), text)
     }
 
     @Test

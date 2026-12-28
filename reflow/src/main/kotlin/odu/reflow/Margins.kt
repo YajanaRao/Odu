@@ -1,6 +1,6 @@
 package odu.reflow
 
-internal const val MARGIN_FRACTION = 0.07f
+internal const val MARGIN_FRACTION = 0.09f
 
 private enum class Zone { Header, Footer }
 
@@ -36,7 +36,7 @@ internal fun removedFlowCharacters(pages: List<PageText>): Map<Char, Int> {
     val bag = mutableMapOf<Char, Int>()
     for (page in prose) {
         val removed = dropped[page.pageIndex].orEmpty().toMutableSet()
-        if (reliableTaggedPage(page, removed) != null) removed += artifactRuns(page)
+        removed += artifactRuns(page)
         removed.forEach { run -> addNonSpace(bag, run.text) }
     }
     return bag

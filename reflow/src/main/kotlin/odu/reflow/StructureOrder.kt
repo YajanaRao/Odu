@@ -7,7 +7,7 @@ internal fun taggedPage(page: PageText): List<ReadingBlock>? {
     val blocks = mutableListOf<ReadingBlock>()
     val usedImages = mutableSetOf<String>()
     walk(root, page, used, usedImages, blocks)
-    val leftover = page.runs.filter { it !in used && it.text.isNotBlank() }
+    val leftover = page.runs.filter { it !in used && it.text.isNotBlank() && !it.artifact }
     if (leftover.isNotEmpty()) blocks += prose(page, leftover)
     page.images.filter { it.key !in usedImages }.forEach { image ->
         blocks += imageBlock(page.pageIndex, image)
@@ -158,9 +158,10 @@ private fun overlaps(run: TextRun, left: Float, top: Float, right: Float, bottom
 }
 
 internal fun artifactRuns(page: PageText): Set<TextRun> {
+    val marked = page.runs.filter { it.artifact }.toSet()
     val ids = artifactMcids(page.structure)
-    if (ids.isEmpty()) return emptySet()
-    return page.runs.filter { it.mcid in ids }.toSet()
+    if (ids.isEmpty()) return marked
+    return marked + page.runs.filter { it.mcid in ids }
 }
 
 private fun artifactMcids(node: StructureNode?): Set<Int> {

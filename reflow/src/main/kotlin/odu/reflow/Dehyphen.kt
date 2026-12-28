@@ -8,6 +8,10 @@ internal object Dehyphen {
                 val token = word.trim { !it.isLetterOrDigit() && it != '-' }.lowercase()
                 if (token.isEmpty()) continue
                 counts[token] = (counts[token] ?: 0) + 1
+                val stem = token.trimEnd('-', '\u00AD')
+                if (stem.isNotEmpty() && stem != token) {
+                    counts[stem] = (counts[stem] ?: 0) + 1
+                }
             }
         }
         return counts
@@ -20,12 +24,36 @@ internal object Dehyphen {
         val broken = lastToken(accumulated).trimEnd('-', '\u00AD')
         val rest = following.takeWhile { it.isLetter() }
         if (broken.isEmpty() || rest.isEmpty()) return true
-        val joined = (broken + rest).lowercase()
-        val hyphenated = "$broken-$rest".lowercase()
-        val joinedCount = words[joined] ?: 0
-        val hyphenCount = (words[hyphenated] ?: 0) + (words["$broken\u2010$rest".lowercase()] ?: 0)
-        if (hyphenCount > joinedCount && hyphenCount > 0) return false
+        val soft = accumulated.trimEnd().endsWith('\u00AD')
+        if (!soft && keepCompound(broken, rest, words)) return false
+        val joinedCount = words[(broken + rest).lowercase()] ?: 0
+        val hyphenCount = hyphenatedCount(broken, rest, words)
+        if (!soft && hyphenCount > joinedCount && hyphenCount > 0) return false
         return true
+    }
+
+    fun keepBreakHyphen(accumulated: CharSequence, next: String, words: Map<String, Int>): Boolean {
+        val following = next.trim()
+        val first = following.firstOrNull() ?: return false
+        if (!first.isLowerCase()) return false
+        if (accumulated.trimEnd().endsWith('\u00AD')) return false
+        val broken = lastToken(accumulated).trimEnd('-', '\u00AD')
+        val rest = following.takeWhile { it.isLetter() }
+        if (broken.isEmpty() || rest.isEmpty()) return false
+        return keepCompound(broken, rest, words)
+    }
+
+    private fun keepCompound(broken: String, rest: String, words: Map<String, Int>): Boolean {
+        val hyphenCount = hyphenatedCount(broken, rest, words)
+        val joinedCount = words[(broken + rest).lowercase()] ?: 0
+        if (hyphenCount > joinedCount && hyphenCount > 0) return true
+        if (joinedCount > 0) return false
+        if (broken.length < 4 || rest.length < 4) return false
+        return (words[broken.lowercase()] ?: 0) > 0 && (words[rest.lowercase()] ?: 0) > 0
+    }
+
+    private fun hyphenatedCount(broken: String, rest: String, words: Map<String, Int>): Int {
+        return (words["$broken-$rest".lowercase()] ?: 0) + (words["$broken\u2010$rest".lowercase()] ?: 0)
     }
 
     private fun lastToken(text: CharSequence): String {

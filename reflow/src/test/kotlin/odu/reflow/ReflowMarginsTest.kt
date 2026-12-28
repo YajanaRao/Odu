@@ -142,6 +142,94 @@ class ReflowMarginsTest {
     }
 
     @Test
+    fun dropsNoMcidArtifactHeadersAndFooters() {
+        val pages = (0..1).map { index ->
+            val header = run("Carysil Limited", 400f, 51f, width = 120f).copy(artifact = true)
+            val footer = run("Page ${index + 1} of 15", 260f, 782f, width = 80f).copy(artifact = true)
+            val body = run("The published chapter starts here.", 48f, 160f, width = 280f).copy(mcid = 1)
+            page(index, header, body, footer, height = 842f, width = 595f).copy(
+                structure = StructureNode(
+                    type = "Document",
+                    children = listOf(
+                        StructureNode("Artifact"),
+                        StructureNode("P", mcids = listOf(1)),
+                    ),
+                ),
+            )
+        }
+
+        val blocks = ReadingOrder.build(pages)
+        val text = blocks.joinToString(" ") { it.text }
+
+        assertFalse(text.contains("Carysil Limited"), text)
+        assertFalse(text.contains("Page 1 of 15"), text)
+        assertFalse(text.contains("Page 2 of 15"), text)
+        assertTrue(text.contains("The published chapter starts here."), text)
+        assertTrue(ReflowCheck.conserves(pages, blocks))
+    }
+
+    @Test
+    fun dropsRepeatingA4HeadersJustOutsideTheOldSevenPercentBand() {
+        val pages = (2..3).map { number ->
+            page(
+                number - 2,
+                run("Carysil Limited", 400f, 50.7f, fontSize = 10f, width = 110f),
+                run("November 05, 2026", 390f, 60.5f, fontSize = 10f, width = 120f),
+                run("Body line $number stays in the reading flow.", 72f, 120f, width = 340f),
+                run("Page $number of 15", 260f, 781.6f, fontSize = 12f, width = 80f),
+                height = 841.92f,
+                width = 595.2f,
+            )
+        }
+
+        val blocks = ReadingOrder.build(pages)
+        val text = blocks.joinToString(" ") { it.text }
+
+        assertFalse(text.contains("Carysil Limited"), text)
+        assertFalse(text.contains("November 05, 2026"), text)
+        assertFalse(text.contains("Page 2 of 15"), text)
+        assertFalse(text.contains("Page 3 of 15"), text)
+        assertTrue(text.contains("Body line 2 stays in the reading flow."), text)
+        assertTrue(text.contains("Body line 3 stays in the reading flow."), text)
+        assertTrue(ReflowCheck.conserves(pages, blocks))
+    }
+
+    @Test
+    fun keepsUniqueBodyLinesNearTheWidenedMarginBand() {
+        val pages = listOf(
+            page(
+                0,
+                run("Repeated running head", 48f, 52f, width = 160f),
+                run("Opening remarks stay near the top.", 48f, 60f, width = 280f),
+                run("Closing remarks stay near the bottom.", 48f, 768f, width = 300f),
+                run("Repeated running foot", 48f, 790f, width = 150f),
+                height = 842f,
+                width = 595f,
+            ),
+            page(
+                1,
+                run("Repeated running head", 48f, 52f, width = 160f),
+                run("Preface continues near the top.", 48f, 60f, width = 260f),
+                run("Appendix notes stay near the bottom.", 48f, 768f, width = 300f),
+                run("Repeated running foot", 48f, 790f, width = 150f),
+                height = 842f,
+                width = 595f,
+            ),
+        )
+
+        val blocks = ReadingOrder.build(pages)
+        val text = blocks.joinToString(" ") { it.text }
+
+        assertFalse(text.contains("Repeated running head"), text)
+        assertFalse(text.contains("Repeated running foot"), text)
+        assertTrue(text.contains("Opening remarks stay near the top."), text)
+        assertTrue(text.contains("Preface continues near the top."), text)
+        assertTrue(text.contains("Closing remarks stay near the bottom."), text)
+        assertTrue(text.contains("Appendix notes stay near the bottom."), text)
+        assertTrue(ReflowCheck.conserves(pages, blocks))
+    }
+
+    @Test
     fun joinsAParagraphThatContinuesAcrossAPageBreak() {
         val first = page(
             0,
@@ -224,6 +312,36 @@ class ReflowMarginsTest {
             blocks.map { it.text },
         )
         assertTrue(ReflowCheck.conserves(listOf(first, second), blocks))
+    }
+
+    @Test
+    fun joinsTheCarysilSentenceAfterTheFooterIsStripped() {
+        val pages = listOf(
+            page(
+                0,
+                run("Our surfaces business saw a softer demand to GBP5.8 million as against GBP7 million of last", 72f, 748f, width = 460f),
+                run("Page 2 of 15", 260f, 782f, width = 80f),
+                height = 842f,
+                width = 595f,
+            ).copy(images = listOf(PageImage("p0-i0", 500f, 800f, 540f, 830f))),
+            page(
+                1,
+                run("year. In the US, the United Granite grew its revenue.", 72f, 92f, width = 400f),
+                run("Page 3 of 15", 260f, 782f, width = 80f),
+                height = 842f,
+                width = 595f,
+            ),
+        )
+
+        val blocks = ReadingOrder.build(pages)
+        val text = blocks.joinToString(" ") { it.text }
+
+        assertEquals(
+            "Our surfaces business saw a softer demand to GBP5.8 million as against GBP7 million of last year. In the US, the United Granite grew its revenue.",
+            blocks.single { it.style == BlockStyle.Body }.text,
+        )
+        assertFalse(text.contains("Page 2 of 15"), text)
+        assertTrue(ReflowCheck.conserves(pages, blocks))
     }
 
     @Test

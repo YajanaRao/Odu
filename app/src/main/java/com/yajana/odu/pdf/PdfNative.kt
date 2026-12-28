@@ -29,6 +29,7 @@ internal data class NativePage(
     val marks: List<MarkedBox>,
     val images: List<NativeImage>,
     val frames: List<MarkedBox>,
+    val artifacts: List<MarkedBox> = emptyList(),
 )
 
 internal data class MarkedBox(
@@ -62,9 +63,10 @@ internal object PdfFacts {
         val marks = mutableListOf<MarkedBox>()
         val images = mutableListOf<NativeImage>()
         val frames = mutableListOf<MarkedBox>()
+        val artifacts = mutableListOf<MarkedBox>()
         var cursor = 0
         var imageOrdinal = 0
-        while (cursor + 6 < values.size) {
+        while (cursor + 7 < values.size) {
             val type = values[cursor].toInt()
             val mcid = values[cursor + 1].toInt()
             val left = values[cursor + 2]
@@ -72,8 +74,10 @@ internal object PdfFacts {
             val right = values[cursor + 4]
             val top = values[cursor + 5]
             val objectIndex = values[cursor + 6].toInt()
+            val artifact = values[cursor + 7] >= 0.5f
             if (type == 1) {
                 marks += MarkedBox(mcid, left, top, right, bottom)
+                if (artifact) artifacts += MarkedBox(mcid, left, top, right, bottom)
             } else if (type == 2) {
                 frames += MarkedBox(mcid, left, top, right, bottom)
             } else if (type == 3 && objectIndex >= 0) {
@@ -85,9 +89,9 @@ internal object PdfFacts {
                     imageOrdinal += 1
                 }
             }
-            cursor += 7
+            cursor += 8
         }
-        return NativePage(structure, marks, images, frames)
+        return NativePage(structure, marks, images, frames, artifacts)
     }
 
     private fun bitmapFrom(pixels: IntArray): Bitmap? {

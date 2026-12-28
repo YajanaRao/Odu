@@ -101,7 +101,7 @@ private fun gridBlock(columns: List<FlowItem.Words>, pageIndex: Int): ReadingBlo
 
 internal fun readingLines(page: PageText): List<Line> {
     val consumed = findTables(page.runs).flatMap { it.runs }.toSet()
-    val prose = page.runs.filter { it !in consumed && it.text.isNotBlank() }
+    val prose = page.runs.filter { it !in consumed && it.text.isNotBlank() && !it.artifact }
     return arrange(prose, page.frames, emptyList())
         .filterIsInstance<FlowItem.Words>()
         .flatMap { groupLines(it.runs, page.pageIndex, page.width) }
